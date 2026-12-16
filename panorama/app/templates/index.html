@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Camera Panorama</title>
+<style>
+  :root { color-scheme: dark; }
+  body { font-family: system-ui, sans-serif; margin: 0; background:#1b1b1f; color:#e8e8ea; }
+  header { padding:14px 18px; background:#26262b; font-size:1.25rem; font-weight:600;
+           border-bottom:1px solid #35353b; display:flex; align-items:center; gap:10px; }
+  main { max-width: 1100px; margin: 0 auto; padding: 18px; }
+  .card { background:#232329; border:1px solid #34343c; border-radius:10px;
+          padding:16px; margin-bottom:16px; }
+  h2 { margin:0 0 12px; font-size:1.05rem; color:#c9c9ce; }
+  button { background:#3b82f6; color:#fff; border:0; border-radius:8px;
+           padding:9px 15px; font-size:.95rem; cursor:pointer; }
+  button.secondary { background:#3a3a44; }
+  button:disabled { opacity:.5; cursor:default; }
+  label { display:block; font-size:.8rem; color:#9a9aa3; margin:8px 0 3px; }
+  input, select { background:#1b1b1f; color:#e8e8ea; border:1px solid #44444e;
+                  border-radius:6px; padding:7px 9px; font-size:.95rem; width:100%; box-sizing:border-box; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  img.preview { max-width:100%; border-radius:8px; border:1px solid #34343c; margin-top:10px; display:block; }
+  .pill { display:inline-block; padding:2px 9px; border-radius:999px; font-size:.78rem; }
+  .ok{background:#14532d;color:#bbf7d0} .err{background:#5b1a1a;color:#fecaca}
+  .run{background:#78500f;color:#fde68a} .idle{background:#33333b;color:#c9c9ce}
+  .muted{color:#8a8a93; font-size:.82rem}
+  .kv{display:flex; justify-content:space-between; padding:3px 0; border-bottom:1px solid #2c2c33}
+  code{background:#15151a; padding:1px 5px; border-radius:4px}
+</style>
+</head>
+<body>
+<header>🖼️ Camera Panorama</header>
+<main>
+
+  <div class="card">
+    <h2>Status &amp; capture</h2>
+    <div class="row">
+      <button id="btn-capture">📸 Capture now</button>
+      <span id="status-pill" class="pill idle">idle</span>
+      <span id="status-note" class="muted"></span>
+    </div>
+    <div id="status-kv" style="margin-top:10px"></div>
+    <div class="row" style="margin-top:12px">
+      <button class="secondary" id="btn-refresh-latest">Show latest panorama</button>
+    </div>
+    <img id="latest" class="preview" style="display:none" alt="latest panorama">
+  </div>
+
+  <div class="card">
+    <h2>Grid &amp; dewarp settings</h2>
+    <p class="muted">These override the add-on Options live (saved on this box). Columns = images across (x), rows = tilt rows (y).</p>
+    <div class="grid">
+      <div><label>Columns (x)</label><input id="s-columns" type="number" min="1" max="60"></div>
+      <div><label>Rows (y)</label><input id="s-rows" type="number" min="1" max="30"></div>
+      <div><label>Preset token</label>
+        <select id="s-preset"></select>
+      </div>
+      <div><label>Undistort k1</label><input id="s-undistort" type="number" step="0.01"></div>
+      <div><label>Stitcher</label>
+        <select id="s-stitcher">
+          <option>auto</option><option>package</option><option>opencv</option>
+          <option>neighbors</option><option>phase</option>
+        </select>
+      </div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button id="btn-save">💾 Save settings</button>
+      <button class="secondary" id="btn-reload-presets">↻ Reload presets</button>
+      <span id="save-note" class="muted"></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Dewarp calibration</h2>
+    <p class="muted">Grabs one frame (at the selected preset) and shows it dewarped at several k1 values so you can pick the cleanest. Pick the one where straight lines (window bars, shelf edges) look straightest without corner stretching, then set it above.</p>
+    <div class="row">
+      <div style="flex:1; min-width:240px"><label>k1 values to test (comma-separated)</label>
+        <input id="cal-ks" value="0, -0.05, -0.08, -0.11, -0.14, -0.17"></div>
+      <div><label>&nbsp;</label><label class="row" style="margin:0"><input type="checkbox" id="cal-preset" checked style="width:auto"> go to preset first</label></div>
+      <div><label>&nbsp;</label><button id="btn-calibrate">🔍 Grab &amp; compare</button></div>
+    </div>
+    <span id="cal-note" class="muted"></span>
+    <img id="cal-img" class="preview" style="display:none" alt="dewarp montage">
+    <div class="row" style="margin-top:10px">
+      <button class="secondary" id="btn-grab">Grab single frame (current view)</button>
+    </div>
+    <img id="grab-img" class="preview" style="display:none" alt="single frame">
+  </div>
+
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const note = (id, msg, isErr) => { const e=$(id); e.textContent=msg||""; e.style.color=isErr?"#fca5a5":"#8a8a93"; };
+
+async function jget(url){ const r=await fetch(url); if(!r.ok) throw new Error((await r.json().catch(()=>({error:r.status}))).error); return r.json(); }
+async function jpost(url, body){ const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})}); return r; }
+async function blobPost(url, body){ const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})}); if(!r.ok){ throw new Error((await r.json().catch(()=>({error:r.status}))).error); } return URL.createObjectURL(await r.blob()); }
+
+function renderStatus(s){
+  const pill=$("status-pill"); const map={ok:"ok",error:"err",running:"run",idle:"idle"};
+  pill.className="pill "+(map[s.last_status]||"idle"); pill.textContent=s.last_status||"idle";
+  $("status-note").textContent = s.running ? "capturing…" : "";
+  $("btn-capture").disabled = !!s.running;
+  const kv=$("status-kv"); kv.innerHTML="";
+  const rows=[["Last run",s.last_run||"—"],["Size",s.last_size||"—"],["Duration",s.last_duration_s!=null?s.last_duration_s+" s":"—"],["File",s.last_file||"—"]];
+  if(s.last_error) rows.push(["Error",s.last_error]);
+  for(const [k,v] of rows){ const d=document.createElement("div"); d.className="kv"; d.innerHTML=`<span class="muted">${k}</span><span>${v}</span>`; kv.appendChild(d); }
+}
+
+function fillSettings(c){
+  $("s-columns").value=c.columns; $("s-rows").value=c.rows;
+  $("s-undistort").value=c.undistort; $("s-stitcher").value=c.stitcher||"auto";
+  const sel=$("s-preset"); if(![...sel.options].some(o=>o.value==String(c.preset))){ const o=document.createElement("option"); o.value=c.preset; o.textContent=c.preset+" (current)"; sel.appendChild(o);} sel.value=String(c.preset);
+}
+
+async function refresh(){ try{ const d=await jget("api/status"); renderStatus(d.state); fillSettings(d.config); }catch(e){ note("status-note",String(e.message||e),true); } }
+
+async function loadPresets(selectCurrent){
+  note("save-note","loading presets…");
+  try{
+    const d=await jget("api/presets"); const sel=$("s-preset"); const cur=sel.value; sel.innerHTML="";
+    for(const p of d.presets){ const o=document.createElement("option"); o.value=p.token; o.textContent=`${p.token} — ${p.name||"preset"}`; sel.appendChild(o); }
+    if(selectCurrent && cur) sel.value=cur;
+    note("save-note",`${d.presets.length} presets`);
+  }catch(e){ note("save-note","preset list failed: "+(e.message||e),true); }
+}
+
+$("btn-capture").onclick=async()=>{ const r=await jpost("api/capture"); if(r.status===409) note("status-note","already running"); setTimeout(refresh,800); };
+$("btn-refresh-latest").onclick=()=>{ const i=$("latest"); i.style.display="block"; i.src="api/latest.jpg?t="+Date.now(); };
+$("btn-save").onclick=async()=>{
+  const body={columns:+$("s-columns").value, rows:+$("s-rows").value, preset:$("s-preset").value, undistort:+$("s-undistort").value, stitcher:$("s-stitcher").value};
+  const r=await jpost("api/settings",body); const j=await r.json();
+  note("save-note", r.ok?("saved ✓ ("+new Date().toLocaleTimeString()+")"):(j.error||"save failed"), !r.ok);
+};
+$("btn-reload-presets").onclick=()=>loadPresets(true);
+$("btn-calibrate").onclick=async()=>{
+  const ks=$("cal-ks").value.split(",").map(s=>parseFloat(s.trim())).filter(v=>!isNaN(v));
+  note("cal-note","grabbing + dewarping (moves the camera)…");
+  try{ const url=await blobPost("api/calibrate",{ks,use_preset:$("cal-preset").checked}); const i=$("cal-img"); i.src=url; i.style.display="block"; note("cal-note","pick the cleanest k1 and set it in 'Undistort k1' above, then Save."); }
+  catch(e){ note("cal-note","failed: "+(e.message||e),true); }
+};
+$("btn-grab").onclick=async()=>{
+  note("cal-note","grabbing current view…");
+  try{ const url=await blobPost("api/grab",{use_preset:false}); const i=$("grab-img"); i.src=url; i.style.display="block"; note("cal-note",""); }
+  catch(e){ note("cal-note","grab failed: "+(e.message||e),true); }
+};
+
+refresh(); loadPresets(true); setInterval(refresh, 4000);
+</script>
+</body>
+</html>
