@@ -51,7 +51,7 @@
 
   <div class="card">
     <h2>Grid &amp; dewarp settings</h2>
-    <p class="muted">These override the add-on Options live (saved on this box). Columns = images across (x), rows = tilt rows (y).</p>
+    <p class="muted">Saved here, these override the add-on's Configuration page live (stored on this box) and take effect without a restart. "Reset to add-on Options" clears the override so the Configuration page values apply again. Columns = images across (x), rows = tilt rows (y).</p>
     <div class="grid">
       <div><label>Columns (x)</label><input id="s-columns" type="number" min="1" max="60"></div>
       <div><label>Rows (y)</label><input id="s-rows" type="number" min="1" max="30"></div>
@@ -70,6 +70,7 @@
     <p class="muted">Stitch scale downscales every frame before stitching — lower it (e.g. 0.6) to cut memory/output size on a low-RAM box while keeping the same coverage.</p>
     <div class="row" style="margin-top:12px">
       <button id="btn-save">💾 Save settings</button>
+      <button class="secondary" id="btn-reset">↩︎ Reset to add-on Options</button>
       <button class="secondary" id="btn-reload-presets">↻ Reload presets</button>
       <span id="save-note" class="muted"></span>
     </div>
@@ -119,7 +120,11 @@ function fillSettings(c){
   const sel=$("s-preset"); if(![...sel.options].some(o=>o.value==String(c.preset))){ const o=document.createElement("option"); o.value=c.preset; o.textContent=c.preset+" (current)"; sel.appendChild(o);} sel.value=String(c.preset);
 }
 
-async function refresh(){ try{ const d=await jget("api/status"); renderStatus(d.state); fillSettings(d.config); }catch(e){ note("status-note",String(e.message||e),true); } }
+// Status is polled; the settings form is NOT re-filled on the poll (that would
+// clobber your in-progress edits). The form is loaded once, and again only
+// after an explicit Save or Reset.
+async function refreshStatus(){ try{ const d=await jget("api/status"); renderStatus(d.state); }catch(e){ note("status-note",String(e.message||e),true); } }
+async function loadSettings(){ try{ fillSettings(await jget("api/settings")); }catch(e){ note("save-note","load failed: "+(e.message||e),true); } }
 
 async function loadPresets(selectCurrent){
   note("save-note","loading presets…");
@@ -131,12 +136,18 @@ async function loadPresets(selectCurrent){
   }catch(e){ note("save-note","preset list failed: "+(e.message||e),true); }
 }
 
-$("btn-capture").onclick=async()=>{ const r=await jpost("api/capture"); if(r.status===409) note("status-note","already running"); setTimeout(refresh,800); };
+$("btn-capture").onclick=async()=>{ const r=await jpost("api/capture"); if(r.status===409) note("status-note","already running"); setTimeout(refreshStatus,800); };
 $("btn-refresh-latest").onclick=()=>{ const i=$("latest"); i.style.display="block"; i.src="api/latest.jpg?t="+Date.now(); };
 $("btn-save").onclick=async()=>{
   const body={columns:+$("s-columns").value, rows:+$("s-rows").value, preset:$("s-preset").value, undistort:+$("s-undistort").value, stitcher:$("s-stitcher").value, stitch_scale:+$("s-stitch-scale").value};
   const r=await jpost("api/settings",body); const j=await r.json();
-  note("save-note", r.ok?("saved ✓ ("+new Date().toLocaleTimeString()+")"):(j.error||"save failed"), !r.ok);
+  if(r.ok){ fillSettings(j.config); note("save-note","saved ✓ ("+new Date().toLocaleTimeString()+")"); }
+  else note("save-note", j.error||"save failed", true);
+};
+$("btn-reset").onclick=async()=>{
+  const r=await jpost("api/settings/reset"); const j=await r.json();
+  if(r.ok){ fillSettings(j.config); note("save-note","reverted to add-on Options ✓"); }
+  else note("save-note", j.error||"reset failed", true);
 };
 $("btn-reload-presets").onclick=()=>loadPresets(true);
 $("btn-calibrate").onclick=async()=>{
@@ -151,7 +162,7 @@ $("btn-grab").onclick=async()=>{
   catch(e){ note("cal-note","grab failed: "+(e.message||e),true); }
 };
 
-refresh(); loadPresets(true); setInterval(refresh, 4000);
+refreshStatus(); loadPresets(true).then(loadSettings); setInterval(refreshStatus, 4000);
 </script>
 </body>
 </html>

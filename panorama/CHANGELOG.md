@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.6
+
+- Fix settings not sticking / not syncing between the Configuration page and the
+  Web UI:
+  - The Web UI no longer re-fills the settings form on its periodic status poll,
+    which was overwriting your edits before you could save them.
+  - Configuration-page changes now apply **without an add-on restart** (options
+    are read live from the Supervisor API, falling back to the on-disk file).
+  - New **"Reset to add-on Options"** button clears the Web UI's saved overrides
+    so the Configuration-page values apply again. (Saving in the Web UI stores a
+    live override that otherwise masks the Configuration page for those fields.)
+
 ## 1.0.5
 
 - Change the default schedule from hourly (`0 * * * *`) to **10:00 AM daily**

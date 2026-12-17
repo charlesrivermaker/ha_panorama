@@ -110,6 +110,12 @@ def create_app(capture, cfg_module) -> Flask:
         log.info("Overrides saved: %s", allowed)
         return jsonify({"saved": allowed, "config": _safe_config(new_cfg)})
 
+    @app.post("/api/settings/reset")
+    def reset_settings():
+        new_cfg = cfg_module.clear_overrides()
+        log.info("Overrides cleared; using add-on Options")
+        return jsonify({"config": _safe_config(new_cfg)})
+
     @app.get("/api/health")
     def health():
         return jsonify({"ok": True})

@@ -44,6 +44,10 @@ there's an **Ingress web UI** for tuning the dewarp strength.
 
 The Ingress UI can override `columns`, `rows`, `preset`, `undistort`, `stitcher`
 and `stitch_scale` live (saved on the box) without re-opening this dialog.
+Those UI-saved values **take precedence over** the Configuration page for those
+fields; click **Reset to add-on Options** in the UI to clear them and fall back
+to the Configuration page. Configuration-page changes apply without restarting
+the add-on.
 
 ## Using the Web UI
 
