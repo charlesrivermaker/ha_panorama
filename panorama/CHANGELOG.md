@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.5
+
+- Change the default schedule from hourly (`0 * * * *`) to **10:00 AM daily**
+  (`0 10 * * *`), in the HA timezone. Existing installs keep their saved value —
+  update the Schedule field in the add-on Options to change it.
+
 ## 1.0.4
 
 - Quiet the log. Werkzeug's per-request access log (one line every few seconds

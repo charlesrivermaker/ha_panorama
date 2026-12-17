@@ -36,7 +36,7 @@ DEFAULTS = {
     "preset_settle_timeout": 25.0,
     "stitcher": "auto",
     "verify_moves": True,
-    "schedule": "0 * * * *",
+    "schedule": "0 10 * * *",
     "run_on_startup": False,
     "keep_history": 24,
     "preview_max_px": 1920,

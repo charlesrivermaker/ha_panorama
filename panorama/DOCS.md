@@ -35,7 +35,7 @@ there's an **Ingress web UI** for tuning the dewarp strength.
 | `preset_settle_timeout` | Max seconds to wait for a preset recall to finish moving |
 | `stitcher` | `auto` (recommended), `package`, `opencv`, `neighbors`, `phase` |
 | `verify_moves` | Re-shoot a pan step if the camera dropped the move (recommended on) |
-| `schedule` | **Cron** expression for periodic captures (e.g. `0 * * * *` = hourly). Blank = off |
+| `schedule` | **Cron** expression for periodic captures, in the HA timezone. Default `0 10 * * *` = 10:00 AM daily (`0 * * * *` = hourly, `0 */6 * * *` = every 6 h). Blank = off |
 | `run_on_startup` | Capture once shortly after the add-on starts |
 | `keep_history` | How many timestamped panoramas to keep in `/media` |
 | `preview_max_px` | Max dimension of the preview pushed to the MQTT image entity |
