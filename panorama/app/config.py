@@ -15,7 +15,7 @@ OPTIONS_PATH = "/data/options.json"
 RUNTIME_PATH = "/data/runtime.json"
 
 # Keys the Ingress UI is allowed to override live.
-OVERRIDABLE = {"columns", "rows", "preset", "undistort", "stitcher"}
+OVERRIDABLE = {"columns", "rows", "preset", "undistort", "stitcher", "stitch_scale"}
 
 DEFAULTS = {
     "camera_host": "192.168.1.50",
@@ -27,6 +27,7 @@ DEFAULTS = {
     "columns": 15,
     "rows": 5,
     "undistort": -0.08,
+    "stitch_scale": 1.0,
     "pan_speed": 0.75,
     "tilt_speed": 0.75,
     "pan_burst": 0.5,

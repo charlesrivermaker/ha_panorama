@@ -573,6 +573,10 @@ def main():
                          "later re-dewarp or zoom recalibration is exact")
     ap.add_argument("--scale", type=float, default=0.34,
                     help="downscale factor for the phase stitcher's composite")
+    ap.add_argument("--stitch-scale", type=float, default=1.0,
+                    help="downscale every frame by this factor (0<f<=1) before "
+                         "stitching -- cuts stitch memory/output size on low-RAM "
+                         "hosts. 1.0 = full resolution")
     ap.add_argument("--stitcher", choices=["auto", "phase", "opencv", "package", "neighbors"],
                     default="auto",
                     help="auto tries 'stitching' pkg -> OpenCV -> built-in phase; "
@@ -680,6 +684,15 @@ def main():
         # dewarped list in memory (matters on low-RAM hosts, e.g. an HA box).
         for i in range(len(frames)):
             frames[i] = undistort_fisheye(frames[i], k1, k2)
+
+    ss = args.stitch_scale
+    if ss and 0 < ss < 1.0:
+        print(f"[scale] downscaling frames to {ss:.0%} before stitching")
+        for i in range(len(frames)):
+            f = frames[i]
+            frames[i] = f.resize((max(1, int(f.width * ss)),
+                                  max(1, int(f.height * ss))))
+        args.scale = 1.0   # phase fallback must not downscale a second time
 
     os.makedirs(args.frames_dir, exist_ok=True)
     frame_paths = []

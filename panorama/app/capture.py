@@ -146,6 +146,7 @@ class CaptureManager:
             "--tilt-burst", str(cfg["tilt_burst"]),
             "--settle", str(cfg["settle"]),
             "--undistort", str(cfg["undistort"]),
+            "--stitch-scale", str(cfg.get("stitch_scale", 1.0)),
             "--stitcher", str(cfg.get("stitcher", "auto")),
             "--out", out,
             "--frames-dir", frames,

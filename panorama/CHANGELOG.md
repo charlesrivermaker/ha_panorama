@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.3
+
+- Add a `stitch_scale` option (0.1–1.0): downscales every frame before stitching
+  so you can keep a wide grid on a low-RAM host by stitching at, say, 60% scale.
+  Cuts both stitch memory and output size; `1.0` keeps full resolution. Tunable
+  live from the Web UI's *Grid & dewarp settings*.
+
 ## 1.0.2
 
 - Report out-of-memory kills clearly. If the engine is killed by a signal

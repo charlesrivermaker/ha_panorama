@@ -1,5 +1,5 @@
 name: Camera Panorama
-version: "1.0.2"
+version: "1.0.3"
 slug: panorama
 description: >-
   Pan a PTZ ONVIF camera across a grid and stitch a dewarped panorama.
@@ -38,6 +38,7 @@ options:
   columns: 15
   rows: 5
   undistort: -0.08
+  stitch_scale: 1.0
   pan_speed: 0.75
   tilt_speed: 0.75
   pan_burst: 0.5
@@ -63,6 +64,7 @@ schema:
   columns: int(1,60)
   rows: int(1,30)
   undistort: float
+  stitch_scale: float(0.1,1.0)
   pan_speed: float
   tilt_speed: float
   pan_burst: float

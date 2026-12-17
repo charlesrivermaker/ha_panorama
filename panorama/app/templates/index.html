@@ -65,7 +65,9 @@
           <option>neighbors</option><option>phase</option>
         </select>
       </div>
+      <div><label>Stitch scale (0.1–1.0)</label><input id="s-stitch-scale" type="number" step="0.05" min="0.1" max="1"></div>
     </div>
+    <p class="muted">Stitch scale downscales every frame before stitching — lower it (e.g. 0.6) to cut memory/output size on a low-RAM box while keeping the same coverage.</p>
     <div class="row" style="margin-top:12px">
       <button id="btn-save">💾 Save settings</button>
       <button class="secondary" id="btn-reload-presets">↻ Reload presets</button>
@@ -113,6 +115,7 @@ function renderStatus(s){
 function fillSettings(c){
   $("s-columns").value=c.columns; $("s-rows").value=c.rows;
   $("s-undistort").value=c.undistort; $("s-stitcher").value=c.stitcher||"auto";
+  $("s-stitch-scale").value=(c.stitch_scale!=null?c.stitch_scale:1.0);
   const sel=$("s-preset"); if(![...sel.options].some(o=>o.value==String(c.preset))){ const o=document.createElement("option"); o.value=c.preset; o.textContent=c.preset+" (current)"; sel.appendChild(o);} sel.value=String(c.preset);
 }
 
@@ -131,7 +134,7 @@ async function loadPresets(selectCurrent){
 $("btn-capture").onclick=async()=>{ const r=await jpost("api/capture"); if(r.status===409) note("status-note","already running"); setTimeout(refresh,800); };
 $("btn-refresh-latest").onclick=()=>{ const i=$("latest"); i.style.display="block"; i.src="api/latest.jpg?t="+Date.now(); };
 $("btn-save").onclick=async()=>{
-  const body={columns:+$("s-columns").value, rows:+$("s-rows").value, preset:$("s-preset").value, undistort:+$("s-undistort").value, stitcher:$("s-stitcher").value};
+  const body={columns:+$("s-columns").value, rows:+$("s-rows").value, preset:$("s-preset").value, undistort:+$("s-undistort").value, stitcher:$("s-stitcher").value, stitch_scale:+$("s-stitch-scale").value};
   const r=await jpost("api/settings",body); const j=await r.json();
   note("save-note", r.ok?("saved ✓ ("+new Date().toLocaleTimeString()+")"):(j.error||"save failed"), !r.ok);
 };

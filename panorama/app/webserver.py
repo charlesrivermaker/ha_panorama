@@ -13,7 +13,7 @@ from flask import Flask, Response, jsonify, render_template, request
 log = logging.getLogger("panorama.web")
 
 SAFE_KEYS = (
-    "camera_host", "preset", "columns", "rows", "undistort", "stitcher",
+    "camera_host", "preset", "columns", "rows", "undistort", "stitcher", "stitch_scale",
     "pan_speed", "tilt_speed", "pan_burst", "tilt_burst", "settle",
     "preset_settle_timeout", "verify_moves", "schedule", "run_on_startup",
     "keep_history", "preview_max_px", "media_subdir",
@@ -94,13 +94,13 @@ def create_app(capture, cfg_module) -> Flask:
     def set_settings():
         body = request.get_json(silent=True) or {}
         allowed = {}
-        for key in ("columns", "rows", "stitcher", "preset", "undistort"):
+        for key in ("columns", "rows", "stitcher", "preset", "undistort", "stitch_scale"):
             if key not in body:
                 continue
             try:
                 if key in ("columns", "rows"):
                     allowed[key] = int(body[key])
-                elif key == "undistort":
+                elif key in ("undistort", "stitch_scale"):
                     allowed[key] = float(body[key])
                 else:
                     allowed[key] = str(body[key])

@@ -28,6 +28,7 @@ there's an **Ingress web UI** for tuning the dewarp strength.
 | `columns` | Images across (x / pan) |
 | `rows` | Tilt rows (y) |
 | `undistort` | Barrel-correction `k1` (e.g. `-0.17` wide, `-0.08` zoomed). Use the UI to find it |
+| `stitch_scale` | Downscale every frame by this factor (`0.1`–`1.0`) **before** stitching. Lower it (e.g. `0.6`) to cut stitch memory + output size on a low-RAM host while keeping the same coverage. `1.0` = full resolution |
 | `pan_speed` / `tilt_speed` | Move velocities (−1..1) |
 | `pan_burst` / `tilt_burst` | Seconds of motion between shots (smaller = more overlap) |
 | `settle` | Seconds to settle before each grab |
@@ -41,8 +42,8 @@ there's an **Ingress web UI** for tuning the dewarp strength.
 | `media_subdir` | Subfolder under `/media` (default `panorama`) |
 | `also_save_to_share` | Also copy results to `/share/<subdir>` |
 
-The Ingress UI can override `columns`, `rows`, `preset`, `undistort` and
-`stitcher` live (saved on the box) without re-opening this dialog.
+The Ingress UI can override `columns`, `rows`, `preset`, `undistort`, `stitcher`
+and `stitch_scale` live (saved on the box) without re-opening this dialog.
 
 ## Using the Web UI
 
