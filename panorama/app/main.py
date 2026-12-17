@@ -25,11 +25,17 @@ REST_PORT = 8098
 def setup_logging():
     level = os.environ.get("LOG_LEVEL", "info").upper()
     level = {"TRACE": "DEBUG"}.get(level, level)
+    lvl = getattr(logging, level, logging.INFO)
     logging.basicConfig(
-        level=getattr(logging, level, logging.INFO),
+        level=lvl,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
         datefmt="%H:%M:%S",
     )
+    # "werkzeug" (German for "tool") is Flask's WSGI library; its per-request
+    # access log floods at INFO because the Web UI polls /api/status every few
+    # seconds. Keep it quiet unless we're actually debugging.
+    if lvl > logging.DEBUG:
+        logging.getLogger("werkzeug").setLevel(logging.WARNING)
 
 
 def main():

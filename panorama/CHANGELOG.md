@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.4
+
+- Quiet the log. Werkzeug's per-request access log (one line every few seconds
+  from the Web UI polling `/api/status`) is now suppressed unless `log_level` is
+  `debug`/`trace`. Its real warnings/errors still show.
+
 ## 1.0.3
 
 - Add a `stitch_scale` option (0.1–1.0): downscales every frame before stitching

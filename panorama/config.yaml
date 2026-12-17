@@ -1,5 +1,5 @@
 name: Camera Panorama
-version: "1.0.3"
+version: "1.0.4"
 slug: panorama
 description: >-
   Pan a PTZ ONVIF camera across a grid and stitch a dewarped panorama.
