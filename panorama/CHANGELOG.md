@@ -1,0 +1,30 @@
+# Changelog
+
+## 1.0.1
+
+- Fail fast with an actionable message when `/media` is unavailable, instead of
+  running the full capture and dying with an opaque error at the save step.
+  - Output directory is now checked for existence and writability **before** any
+    camera motion.
+  - Distinct messages for "`/media` not mounted", "couldn't create the folder",
+    and "exists but not writable".
+  - A startup warning is logged if `/media` isn't mounted yet.
+  - The message surfaces in the add-on log, the MQTT status sensor's `error`
+    attribute, and the Web UI status panel.
+
+  Note: Home Assistant only mounts `/media` once a media folder exists on the
+  box. Install the **Samba share** (or **SSH & Web Terminal**) add-on to create
+  it, then restart this add-on.
+
+## 1.0.0
+
+- Initial release.
+- Grid capture across configurable columns (x) and tilt rows (y).
+- Preset recall as the start corner + zoom, with settle detection.
+- Zoom-dependent barrel dewarp (`k1`), tunable from the Ingress web UI via a
+  side-by-side montage.
+- Dropped-move verification (re-shoots a swallowed pan step).
+- Scheduled (cron) and on-demand captures.
+- MQTT discovery: capture button, latest-image entity, status + running sensors.
+- REST API for `rest_command` triggering.
+- Results stored under `/media` with history pruning; optional `/share` copy.
