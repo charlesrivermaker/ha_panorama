@@ -29,8 +29,6 @@ DEFAULTS = {
     "rows": 5,
     "undistort": -0.08,
     "stitch_scale": 1.0,
-    "pan_speed": 0.75,
-    "tilt_speed": 0.75,
     "pan_burst": 0.5,
     "tilt_burst": 0.5,
     "settle": 0.6,

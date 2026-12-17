@@ -138,8 +138,11 @@ class CaptureManager:
             "--http-user", str(cfg.get("snapshot_user") or "root"),
             "--steps", str(int(cfg["columns"])),
             "--tilt-rows", str(int(cfg["rows"])),
-            "--vx", str(cfg["pan_speed"]),
-            "--vy", str(cfg["tilt_speed"]),
+            # This firmware ignores the ContinuousMove velocity magnitude (it
+            # moves at a fixed speed), so distance per step is set by the burst
+            # duration, not the velocity. Fixed at full speed.
+            "--vx", "1.0",
+            "--vy", "1.0",
             "--burst", str(cfg["pan_burst"]),
             "--tilt-burst", str(cfg["tilt_burst"]),
             "--settle", str(cfg["settle"]),

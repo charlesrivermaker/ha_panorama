@@ -29,8 +29,7 @@ there's an **Ingress web UI** for tuning the dewarp strength.
 | `rows` | Tilt rows (y) |
 | `undistort` | Barrel-correction `k1` (e.g. `-0.17` wide, `-0.08` zoomed). Use the UI to find it |
 | `stitch_scale` | Downscale every frame by this factor (`0.1`–`1.0`) **before** stitching. Lower it (e.g. `0.6`) to cut stitch memory + output size on a low-RAM host while keeping the same coverage. `1.0` = full resolution |
-| `pan_speed` / `tilt_speed` | Move velocities (−1..1) |
-| `pan_burst` / `tilt_burst` | Seconds of motion between shots (smaller = more overlap) |
+| `pan_burst` / `tilt_burst` | Seconds of motion between shots. This sets how far the head travels per step (this camera moves at a fixed speed), so smaller = more overlap between frames |
 | `settle` | Seconds to settle before each grab |
 | `preset_settle_timeout` | Max seconds to wait for a preset recall to finish moving |
 | `stitcher` | `auto` (recommended), `package`, `opencv`, `neighbors`, `phase` |

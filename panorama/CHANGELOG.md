@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.8
+
+- Remove the `pan_speed` / `tilt_speed` options and fix the move velocity at full
+  speed. This camera's firmware ignores the ContinuousMove velocity magnitude
+  (it always moves at a fixed speed), so those knobs did nothing — distance per
+  step is controlled by `pan_burst` / `tilt_burst` instead. Simplifies the
+  Configuration page.
+
 ## 1.0.7
 
 - Stream the engine's progress to the log live instead of dumping it all when
