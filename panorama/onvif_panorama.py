@@ -638,6 +638,36 @@ def overlap_map(frames, rows, cols, out_path, target_w=200):
     return out_path
 
 
+def autocrop_border(img, keep=0.5, thresh=6, work_w=600):
+    """Trim the black border a warped/stitched panorama leaves behind.
+
+    Removes outer rows/columns that are mostly black, keeping the content (and
+    its gently wavy edges). `keep` is the minimum non-black fraction a kept edge
+    row/col must have (so up to 1-keep black is tolerated at the trimmed edge).
+
+    This is a MARGIN trim, not a clean rectangle: a curved/ballooned panorama has
+    no large black-free rectangle -- cropping to zero black would throw away most
+    of the picture -- so we just strip the big black frame and leave the small
+    wavy black at the content edge. A no-op when there's nothing to trim. PIL
+    in/out. We do NOT use the 'stitching' package's own Cropper because it raises
+    'Invalid Contour' and aborts the whole stitch on exactly these panoramas."""
+    W, H = img.size
+    sc = min(1.0, work_w / float(W))
+    sw, sh = max(1, int(W * sc)), max(1, int(H * sc))
+    m = np.asarray(img.convert("L").resize((sw, sh))) > thresh
+    if not m.any():
+        return img
+    rows = np.where(m.mean(axis=1) >= keep)[0]
+    cols = np.where(m.mean(axis=0) >= keep)[0]
+    if len(rows) < 2 or len(cols) < 2:
+        return img
+    box = (int(cols[0] / sc), int(rows[0] / sc),
+           int((cols[-1] + 1) / sc), int((rows[-1] + 1) / sc))
+    if box[2] - box[0] < 10 or box[3] - box[1] < 10:
+        return img
+    return img.crop(box)
+
+
 def make_composite(frames, frame_paths, mode, scale, rows=1, cols=0):
     chain = {"auto": ["package", "opencv", "phase"]}.get(mode, [mode])
     hint = {"opencv": "pip install opencv-python",
@@ -755,6 +785,13 @@ def main():
                          "residual bow but no artifacts. Stronger values (<= -0.35) "
                          "OVER-correct and smear the frame corners into radial 'swoosh' "
                          "streaks -- avoid. 'none' or '0' disables it")
+    ap.add_argument("--no-crop", dest="crop", action="store_false", default=True,
+                    help="don't trim the black border off the stitched panorama "
+                         "(default: trim it)")
+    ap.add_argument("--crop-keep", type=float, default=0.5,
+                    help="when cropping, the min non-black fraction a kept edge "
+                         "row/col must have (higher = tighter crop but more content "
+                         "loss; 0.5 strips the frame while keeping wavy edges)")
     ap.add_argument("--overlap-map", default="",
                     help="also write a diagnostic image to this path showing how "
                          "much adjacent frames overlap (coverage heatmap with the "
@@ -925,6 +962,12 @@ def main():
 
     pano = make_composite(frames, frame_paths, args.stitcher, args.scale,
                           args.tilt_rows, args.steps)
+    if args.crop:
+        before = pano.size
+        pano = autocrop_border(pano, keep=args.crop_keep)
+        if pano.size != before:
+            print(f"[crop] trimmed border {before[0]}x{before[1]} -> "
+                  f"{pano.width}x{pano.height}")
     pano.save(args.out, quality=92)
     print(f"[done] composite {pano.width}x{pano.height} -> {args.out}")
 

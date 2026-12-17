@@ -34,6 +34,7 @@ there's an **Ingress web UI** for tuning the dewarp strength.
 | `preset_settle_timeout` | Max seconds to wait for a preset recall to finish moving |
 | `stitcher` | `auto` (recommended), `package`, `opencv`, `neighbors`, `phase` |
 | `verify_moves` | Re-shoot a pan step if the camera dropped the move (recommended on) |
+| `crop_border` | Trim the black border off the stitched panorama (on by default). Strips the big black frame while keeping content. A curved/ballooned pano can't be cropped to a perfectly clean rectangle (that would discard most of it), so some black may remain at curved edges — the fix for that is a flatter stitch (fewer rows / better light) |
 | `overlap_map` | Also save a diagnostic image (`latest_overlap.png` + `panorama_<ts>_overlap.png`) next to each panorama, showing how much adjacent frames overlap: a coverage heatmap (red = gap, blue = no overlap, green = good 2×, amber/red = heavy) with the measured horizontal/vertical overlap %. Use it to tune `pan_burst` / `tilt_burst` — aim for green (~20–40% overlap) with no red gaps |
 | `schedule` | **Cron** expression for periodic captures, in the HA timezone. Default `0 10 * * *` = 10:00 AM daily (`0 * * * *` = hourly, `0 */6 * * *` = every 6 h). Blank = off |
 | `run_on_startup` | Capture once shortly after the add-on starts |
@@ -43,8 +44,8 @@ there's an **Ingress web UI** for tuning the dewarp strength.
 | `also_save_to_share` | Also copy results to `/share/<subdir>` |
 
 The Ingress UI can override `columns`, `rows`, `preset`, `undistort`, `stitcher`,
-`stitch_scale`, `pan_burst` (Pan time) and `tilt_burst` (Tilt time) live (saved
-on the box) without re-opening this dialog.
+`stitch_scale`, `pan_burst` (Pan time), `tilt_burst` (Tilt time) and
+`crop_border` live (saved on the box) without re-opening this dialog.
 Those UI-saved values **take precedence over** the Configuration page for those
 fields; click **Reset to add-on Options** in the UI to clear them and fall back
 to the Configuration page. Configuration-page changes apply without restarting

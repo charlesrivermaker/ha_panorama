@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.15
+
+- Crop the black border off the panorama again (new `crop_border` option, on by
+  default; toggle in the web UI settings). After 1.0.13 disabled the `stitching`
+  package's crasher-cropper (`crop=False`), panoramas kept their black frame.
+  This adds our own robust **margin trim**: it strips the big black frame while
+  keeping the content and its wavy edges — no dependency on the package's Cropper
+  (which raised "Invalid Contour"). Note: a curved/ballooned panorama has no
+  black-free rectangle, so some black remains at curved edges; a flatter stitch
+  (fewer rows / better light) is the real fix for that. Engine flags: `--no-crop`
+  and `--crop-keep`.
+
 ## 1.0.14
 
 - Web UI status now shows **Stitcher used** — which engine actually produced the

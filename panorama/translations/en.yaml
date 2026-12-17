@@ -47,6 +47,9 @@ configuration:
   verify_moves:
     name: Verify moves
     description: Re-shoot a pan step if the camera dropped the move (recommended on).
+  crop_border:
+    name: Crop black border
+    description: Trim the black border off the stitched panorama. It strips the big black frame while keeping the content (and the gently wavy content edges). Note a curved/ballooned panorama can't be cropped to a perfectly clean rectangle without losing most of the image, so some black may remain at curved edges.
   overlap_map:
     name: Save overlap map
     description: Also save a diagnostic image next to each panorama showing how much adjacent frames overlap (coverage heatmap + measured overlap %). A tuning aid for the pan/tilt times. You can also build it on demand from the web UI's "Test capture" button without enabling it here.

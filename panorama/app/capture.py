@@ -214,6 +214,8 @@ class CaptureManager:
             args += ["--home", "--zoom-out"]
         if not cfg.get("verify_moves", True):
             args.append("--no-verify-moves")
+        if not cfg.get("crop_border", True):
+            args.append("--no-crop")
         if cfg.get("overlap_map"):
             args += ["--overlap-map", os.path.join(WORKDIR, "overlap.png")]
         return args

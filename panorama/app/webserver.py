@@ -15,8 +15,8 @@ log = logging.getLogger("panorama.web")
 SAFE_KEYS = (
     "camera_host", "preset", "columns", "rows", "undistort", "stitcher", "stitch_scale",
     "pan_burst", "tilt_burst", "settle", "preset_settle_timeout", "verify_moves",
-    "overlap_map", "schedule", "run_on_startup", "keep_history", "preview_max_px",
-    "media_subdir",
+    "crop_border", "overlap_map", "schedule", "run_on_startup", "keep_history",
+    "preview_max_px", "media_subdir",
 )
 
 
@@ -109,7 +109,7 @@ def create_app(capture, cfg_module) -> Flask:
         (allowed, error_response_or_None)."""
         allowed = {}
         for key in ("columns", "rows", "stitcher", "preset", "undistort",
-                    "stitch_scale", "pan_burst", "tilt_burst"):
+                    "stitch_scale", "pan_burst", "tilt_burst", "crop_border"):
             if key not in body:
                 continue
             try:
@@ -117,6 +117,8 @@ def create_app(capture, cfg_module) -> Flask:
                     allowed[key] = int(body[key])
                 elif key in ("undistort", "stitch_scale", "pan_burst", "tilt_burst"):
                     allowed[key] = float(body[key])
+                elif key == "crop_border":
+                    allowed[key] = bool(body[key])
                 else:
                     allowed[key] = str(body[key])
             except (TypeError, ValueError):

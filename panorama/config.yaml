@@ -1,5 +1,5 @@
 name: Camera Panorama
-version: "1.0.14"
+version: "1.0.15"
 slug: panorama
 description: >-
   Pan a PTZ ONVIF camera across a grid and stitch a dewarped panorama.
@@ -45,6 +45,7 @@ options:
   preset_settle_timeout: 25.0
   stitcher: auto
   verify_moves: true
+  crop_border: true
   overlap_map: false
   schedule: "0 10 * * *"
   run_on_startup: false
@@ -70,6 +71,7 @@ schema:
   preset_settle_timeout: float
   stitcher: list(auto|package|opencv|neighbors|phase)
   verify_moves: bool
+  crop_border: bool
   overlap_map: bool
   schedule: str
   run_on_startup: bool
