@@ -76,8 +76,10 @@
         </select>
       </div>
       <div><label>Stitch scale (0.1–1.0)</label><input id="s-stitch-scale" type="number" step="0.05" min="0.1" max="1"></div>
+      <div><label>Pan time (s/column)</label><input id="s-pan-burst" type="number" step="0.05" min="0"></div>
+      <div><label>Tilt time (s/row)</label><input id="s-tilt-burst" type="number" step="0.05" min="0"></div>
     </div>
-    <p class="muted">Stitch scale downscales every frame before stitching — lower it (e.g. 0.6) to cut memory/output size on a low-RAM box while keeping the same coverage.</p>
+    <p class="muted">Stitch scale downscales every frame before stitching — lower it (e.g. 0.6) to cut memory/output size on a low-RAM box while keeping the same coverage. Pan/Tilt time set how far the camera moves between shots (it moves at a fixed speed) — <b>smaller = more overlap</b>. Use "Test capture + overlap" above to check the result.</p>
     <div class="row" style="margin-top:12px">
       <button id="btn-save">💾 Save settings</button>
       <button class="secondary" id="btn-reset">↩︎ Reset to add-on Options</button>
@@ -155,6 +157,8 @@ function fillSettings(c){
   $("s-columns").value=c.columns; $("s-rows").value=c.rows;
   $("s-undistort").value=c.undistort; $("s-stitcher").value=c.stitcher||"auto";
   $("s-stitch-scale").value=(c.stitch_scale!=null?c.stitch_scale:1.0);
+  if(c.pan_burst!=null) $("s-pan-burst").value=c.pan_burst;
+  if(c.tilt_burst!=null) $("s-tilt-burst").value=c.tilt_burst;
   const sel=$("s-preset"); if(![...sel.options].some(o=>o.value==String(c.preset))){ const o=document.createElement("option"); o.value=c.preset; o.textContent=c.preset+" (current)"; sel.appendChild(o);} sel.value=String(c.preset);
 }
 
@@ -186,7 +190,7 @@ $("btn-capture").onclick=async()=>{ const r=await jpost("api/capture"); if(r.sta
 $("btn-test").onclick=async()=>{ const r=await jpost("api/capture",{overlap_map:true}); if(r.status===409){ note("status-note","already running"); } else { wantResult=true; note("status-note","test capture started (builds overlap map)…"); } setTimeout(refreshStatus,600); };
 $("btn-refresh-latest").onclick=showLatest;
 $("btn-save").onclick=async()=>{
-  const body={columns:+$("s-columns").value, rows:+$("s-rows").value, preset:$("s-preset").value, undistort:+$("s-undistort").value, stitcher:$("s-stitcher").value, stitch_scale:+$("s-stitch-scale").value};
+  const body={columns:+$("s-columns").value, rows:+$("s-rows").value, preset:$("s-preset").value, undistort:+$("s-undistort").value, stitcher:$("s-stitcher").value, stitch_scale:+$("s-stitch-scale").value, pan_burst:+$("s-pan-burst").value, tilt_burst:+$("s-tilt-burst").value};
   const r=await jpost("api/settings",body); const j=await r.json();
   if(r.ok){ fillSettings(j.config); note("save-note","saved ✓ ("+new Date().toLocaleTimeString()+")"); }
   else note("save-note", j.error||"save failed", true);

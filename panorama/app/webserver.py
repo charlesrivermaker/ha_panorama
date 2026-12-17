@@ -108,13 +108,14 @@ def create_app(capture, cfg_module) -> Flask:
     def set_settings():
         body = request.get_json(silent=True) or {}
         allowed = {}
-        for key in ("columns", "rows", "stitcher", "preset", "undistort", "stitch_scale"):
+        for key in ("columns", "rows", "stitcher", "preset", "undistort",
+                    "stitch_scale", "pan_burst", "tilt_burst"):
             if key not in body:
                 continue
             try:
                 if key in ("columns", "rows"):
                     allowed[key] = int(body[key])
-                elif key in ("undistort", "stitch_scale"):
+                elif key in ("undistort", "stitch_scale", "pan_burst", "tilt_burst"):
                     allowed[key] = float(body[key])
                 else:
                     allowed[key] = str(body[key])

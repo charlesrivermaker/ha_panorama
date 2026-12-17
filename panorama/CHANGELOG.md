@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.11
+
+- Web UI: **Pan time** and **Tilt time** are now tunable in the Grid & dewarp
+  settings (live overrides, same as the other fields) — adjust them and use
+  "Test capture + overlap" to check the overlap without touching the add-on
+  config.
+- Engine: **pipelined dewarping** — each frame is dewarped (and optionally
+  downscaled) in a background thread as soon as it's captured, overlapping the
+  CPU-bound dewarp with the next (I/O-/motion-bound) grab instead of doing them
+  all at the end. Cuts total time and lowers peak memory (each raw frame is
+  released as soon as it's processed). Output is unchanged.
+
 ## 1.0.10
 
 - Web UI: new **Test capture + overlap** button runs a full capture with the

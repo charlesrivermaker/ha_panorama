@@ -19,9 +19,11 @@ import base64
 import hashlib
 import io
 import os
+import queue
 import secrets
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime, timezone, timedelta
 import xml.etree.ElementTree as ET
@@ -251,7 +253,8 @@ def _frame_diff(a, b):
 
 
 def pan_tilt_capture(cam, steps, burst, vx, settle, rows=1, tilt_burst=0.3, vy=0.5,
-                     homed=False, verify=True, verify_thresh=10.0, verify_retries=2):
+                     homed=False, verify=True, verify_thresh=10.0, verify_retries=2,
+                     on_frame=None):
     """Capture a grid of frames. rows==1 is a single pan sweep; rows>1 adds tilt
     rows for a 2D mosaic, snaking (alternating pan direction) to avoid re-seeks.
     Seeks to one corner first, so the grid is centered on the start view. The
@@ -305,7 +308,10 @@ def pan_tilt_capture(cam, steps, burst, vx, settle, rows=1, tilt_burst=0.3, vy=0
                           f"(Δ<{verify_thresh:.0f}); retry {tries}/{verify_retries}")
                     pan_step()
                     img = cam.grab()
-            frames.append(img)
+            if on_frame is not None:
+                on_frame(img)         # hand off for pipelined dewarp; don't retain
+            else:
+                frames.append(img)
             prev = img
             n += 1
             print(f"[cap] row {r + 1}/{rows} col {i + 1}/{steps}  (total {n}/{total})")
@@ -811,46 +817,90 @@ def main():
             time.sleep(abs(args.pre_y))
             cam.stop()
             time.sleep(args.settle)
+    # --- processing pipeline ------------------------------------------
+    # Dewarp (and optionally downscale) each frame in a background thread as
+    # soon as it is captured, overlapping the CPU-bound dewarp with the next
+    # (I/O-/motion-bound) grab. The GIL is released during the camera's sleeps,
+    # network grabs, and numpy's heavy array ops, so this genuinely runs the
+    # dewarp of frame N while frame N+1 is being captured -- shaving most of the
+    # dewarp time off the total, and keeping peak memory lower (each raw frame
+    # is released as soon as it's processed, instead of holding them all).
+    und = args.undistort.strip().lower()
+    do_dewarp = und not in ("none", "0", "0.0", "off", "")
+    if do_dewarp:
+        ks = [float(v) for v in args.undistort.split(",")]
+        k1, k2 = ks[0], (ks[1] if len(ks) > 1 else 0.0)
+    ss = args.stitch_scale
+    do_scale = bool(ss and 0 < ss < 1.0)
+    raw_dir = None
+    if args.save_raw:
+        raw_dir = args.frames_dir.rstrip("/") + "-raw"
+        os.makedirs(raw_dir, exist_ok=True)
+    if do_dewarp:
+        print(f"[undistort] dewarping each frame as captured (k1={k1} k2={k2})")
+    if do_scale:
+        print(f"[scale] downscaling each frame to {ss:.0%} before stitching")
+
+    processed = []                 # (index, PIL.Image) filled by the worker
+    work_q = queue.Queue()
+    work_err = []
+
+    def _worker():
+        while True:
+            item = work_q.get()
+            if item is None:
+                work_q.task_done()
+                break
+            idx, img = item
+            try:
+                if raw_dir:
+                    img.save(os.path.join(raw_dir, f"frame_{idx:02d}.jpg"), quality=95)
+                if do_dewarp:
+                    img = undistort_fisheye(img, k1, k2)
+                if do_scale:
+                    img = img.resize((max(1, int(img.width * ss)),
+                                      max(1, int(img.height * ss))))
+                processed.append((idx, img))
+            except Exception as e:                     # noqa: BLE001
+                work_err.append(e)
+            finally:
+                work_q.task_done()
+
+    worker = threading.Thread(target=_worker, name="dewarp", daemon=True)
+    worker.start()
+
+    counter = {"i": 0}
+
+    def _on_frame(img):
+        work_q.put((counter["i"], img))
+        counter["i"] += 1
+
     if args.light:
         print("[light] white LED on")
         set_led("on")
         time.sleep(1.0)
     try:
-        frames = pan_tilt_capture(cam, args.steps, args.burst, args.vx, args.settle,
-                                  args.tilt_rows, args.tilt_burst, args.vy,
-                                  homed=args.home or bool(args.preset),
-                                  verify=args.verify_moves,
-                                  verify_thresh=args.verify_thresh,
-                                  verify_retries=args.verify_retries)
+        pan_tilt_capture(cam, args.steps, args.burst, args.vx, args.settle,
+                         args.tilt_rows, args.tilt_burst, args.vy,
+                         homed=args.home or bool(args.preset),
+                         verify=args.verify_moves,
+                         verify_thresh=args.verify_thresh,
+                         verify_retries=args.verify_retries,
+                         on_frame=_on_frame)
     finally:
         if args.light:
             print("[light] white LED off")
             set_led("off")
+        work_q.put(None)           # tell the worker to drain + stop
+        worker.join()
+    if work_err:
+        raise work_err[0]
+    if raw_dir:
+        print(f"[save] {counter['i']} raw frames -> {raw_dir}/")
 
-    if args.save_raw:
-        raw_dir = args.frames_dir.rstrip("/") + "-raw"
-        os.makedirs(raw_dir, exist_ok=True)
-        for i, f in enumerate(frames):
-            f.save(os.path.join(raw_dir, f"frame_{i:02d}.jpg"), quality=95)
-        print(f"[save] {len(frames)} raw frames -> {raw_dir}/")
-
-    und = args.undistort.strip().lower()
-    if und not in ("none", "0", "0.0", "off", ""):
-        ks = [float(v) for v in args.undistort.split(",")]
-        k1, k2 = ks[0], (ks[1] if len(ks) > 1 else 0.0)
-        print(f"[undistort] fisheye correction k1={k1} k2={k2}")
-        # Dewarp in place so we don't briefly hold both the original and the
-        # dewarped list in memory (matters on low-RAM hosts, e.g. an HA box).
-        for i in range(len(frames)):
-            frames[i] = undistort_fisheye(frames[i], k1, k2)
-
-    ss = args.stitch_scale
-    if ss and 0 < ss < 1.0:
-        print(f"[scale] downscaling frames to {ss:.0%} before stitching")
-        for i in range(len(frames)):
-            f = frames[i]
-            frames[i] = f.resize((max(1, int(f.width * ss)),
-                                  max(1, int(f.height * ss))))
+    processed.sort(key=lambda p: p[0])     # restore capture order
+    frames = [img for _, img in processed]
+    if do_scale:
         args.scale = 1.0   # phase fallback must not downscale a second time
 
     os.makedirs(args.frames_dir, exist_ok=True)
