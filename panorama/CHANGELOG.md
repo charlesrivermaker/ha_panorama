@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.7
+
+- Stream the engine's progress to the log live instead of dumping it all when
+  the capture finishes. The capture now runs via a streaming subprocess (merged
+  stdout/stderr, read line-by-line) with `PYTHONUNBUFFERED=1`, so you see each
+  `[cap] row/col` line as it happens. The 30-minute timeout is enforced by a
+  watchdog and reported distinctly from an OOM kill.
+
 ## 1.0.6
 
 - Fix settings not sticking / not syncing between the Configuration page and the

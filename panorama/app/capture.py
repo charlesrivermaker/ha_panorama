@@ -3,6 +3,7 @@ live dewarp-calibration montage. Thread-safe; only one capture runs at a time.
 """
 from __future__ import annotations
 
+import collections
 import datetime as dt
 import glob
 import io
@@ -26,12 +27,12 @@ MEDIA_ROOT = "/media"
 SHARE_ROOT = "/share"
 
 
-def _describe_failure(proc, cfg) -> str:
+def _describe_failure(returncode: int, output: str, cfg) -> str:
     """Turn a failed engine run into an actionable message. A negative return
     code means the process was killed by a signal -- on a low-RAM host that is
     almost always the OOM killer during the dewarp/stitch of a large panorama."""
-    rc = proc.returncode
-    stdout_tail = "\n".join((proc.stdout or "").splitlines()[-6:]).strip()
+    rc = returncode
+    tail = "\n".join((output or "").splitlines()[-6:]).strip()
     if rc < 0:
         import signal
         try:
@@ -45,12 +46,9 @@ def _describe_failure(proc, cfg) -> str:
                f"full-resolution frames). Reduce columns/rows, or run on a host "
                f"with more RAM/swap.")
     else:
-        stderr_tail = (proc.stderr or "").strip()[-800:]
         msg = f"engine exited with code {rc}."
-        if stderr_tail:
-            msg += f" stderr: {stderr_tail}"
-    if stdout_tail:
-        msg += f"\nlast engine output:\n{stdout_tail}"
+    if tail:
+        msg += f"\nlast engine output:\n{tail}"
     return msg
 
 
@@ -191,13 +189,35 @@ class CaptureManager:
             env = dict(os.environ)
             env["ONVIF_PASS"] = str(cfg.get("onvif_password") or "")
             env["SNAP_PASS"] = str(cfg.get("snapshot_password") or "")
+            env["PYTHONUNBUFFERED"] = "1"   # so the engine's prints stream out live
             args = self._build_args(cfg)
-            proc = subprocess.run(args, env=env, capture_output=True, text=True,
-                                  timeout=1800)
-            for line in (proc.stdout or "").splitlines():
-                log.info("[engine] %s", line)
+
+            # Stream the engine's output line-by-line (merged stdout+stderr) so the
+            # add-on log ticks along with the capture instead of dumping at the end.
+            tail = collections.deque(maxlen=50)
+            timed_out = {"v": False}
+            proc = subprocess.Popen(args, env=env, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, text=True, bufsize=1)
+
+            def _kill_on_timeout():
+                timed_out["v"] = True
+                proc.kill()
+            watchdog = threading.Timer(1800, _kill_on_timeout)
+            watchdog.start()
+            try:
+                for line in proc.stdout:
+                    line = line.rstrip("\n")
+                    log.info("[engine] %s", line)
+                    tail.append(line)
+                proc.wait()
+            finally:
+                watchdog.cancel()
+
             if proc.returncode != 0:
-                err = _describe_failure(proc, cfg)
+                if timed_out["v"]:
+                    err = "timed out (30 min)"
+                else:
+                    err = _describe_failure(proc.returncode, "\n".join(tail), cfg)
                 log.error("Capture failed: %s", err)
                 self._set_state(running=False, last_status="error", last_error=err,
                                 last_run=dt.datetime.now().isoformat(timespec="seconds"))
@@ -241,12 +261,6 @@ class CaptureManager:
                     log.warning("on_result callback error: %s", exc)
             self._safe_cb_state()
             return True
-        except subprocess.TimeoutExpired:
-            log.error("Capture timed out")
-            self._set_state(running=False, last_status="error",
-                            last_error="timed out (30 min)")
-            self._safe_cb_state()
-            return False
         except Exception as exc:                # noqa: BLE001
             log.exception("Capture crashed")
             self._set_state(running=False, last_status="error", last_error=str(exc))
