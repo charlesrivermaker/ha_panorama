@@ -36,6 +36,15 @@ _PHASES = (
     ("[stitch]", "Stitching panorama…"),
     ("[done]", "Finishing…"),
 )
+# Map the engine's "[stitch] <x>" announcement lines to a friendly name, so the
+# UI can show which stitcher the 'auto' chain actually used (and whether it fell
+# back). The failure lines ("... failed", "... unavailable") are skipped.
+_STITCH_NAMES = (
+    ("'stitching' package", "package (OpenCV detail)"),
+    ("neighbor-masked", "neighbors (grid-aware)"),
+    ("OpenCV Stitcher", "OpenCV Stitcher"),
+    ("numpy phase-correlation", "phase (numpy)"),
+)
 
 APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENGINE = os.path.join(APP_DIR, "onvif_panorama.py")
@@ -92,6 +101,7 @@ class CaptureManager:
             "last_error": None,
             "last_size": None,
             "overlap": False,     # did the last successful capture make an overlap map
+            "last_stitcher": None,  # which stitcher actually ran (esp. for 'auto')
             "progress": None,     # {phase, label, done, total} while running
         }
 
@@ -253,6 +263,8 @@ class CaptureManager:
             # add-on log ticks along with the capture instead of dumping at the end.
             tail = collections.deque(maxlen=50)
             timed_out = {"v": False}
+            stitch_used = None            # which stitcher actually ran
+            fell_back = False             # did an earlier stitcher fail first
             proc = subprocess.Popen(args, env=env, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT, text=True, bufsize=1)
 
@@ -267,6 +279,14 @@ class CaptureManager:
                     log.info("[engine] %s", line)
                     tail.append(line)
                     self._update_progress(line)
+                    if line.startswith("[stitch]"):
+                        if "failed" in line or "unavailable" in line:
+                            fell_back = True
+                        else:
+                            for key, name in _STITCH_NAMES:
+                                if key in line:
+                                    stitch_used = name
+                                    break
                 proc.wait()
             finally:
                 watchdog.cancel()
@@ -320,12 +340,16 @@ class CaptureManager:
             dur = round(time.time() - t0, 1)
             log.info("Capture done in %ss -> %s %s", dur, dest, size)
 
+            stitch_label = stitch_used or "—"
+            if stitch_used and fell_back:
+                stitch_label += " (after fallback)"
             preview = self._preview_bytes(dest, int(cfg.get("preview_max_px", 1920)))
             self._set_state(running=False, last_status="ok", last_error=None,
                             last_run=dt.datetime.now().isoformat(timespec="seconds"),
                             last_duration_s=dur, last_file=dest,
                             last_size=f"{size[0]}x{size[1]}",
-                            overlap=bool(cfg.get("overlap_map")), progress=None)
+                            overlap=bool(cfg.get("overlap_map")),
+                            last_stitcher=stitch_label, progress=None)
             if self.on_result:
                 try:
                     self.on_result(dest, preview)

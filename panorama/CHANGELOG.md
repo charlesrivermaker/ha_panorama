@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.14
+
+- Web UI status now shows **Stitcher used** — which engine actually produced the
+  panorama (package / neighbors / OpenCV Stitcher / phase), parsed from the
+  engine log. Useful with `stitcher: auto`, which falls through package → opencv
+  → phase; shows "(after fallback)" when an earlier engine failed first.
+
 ## 1.0.13
 
 - Fix the high-quality `stitching` ("package"/"neighbors") stitchers aborting on

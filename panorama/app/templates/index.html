@@ -140,7 +140,7 @@ function renderStatus(s){
   $("btn-test").disabled = !!s.running;
   renderProgress(s);
   const kv=$("status-kv"); kv.innerHTML="";
-  const rows=[["Last run",s.last_run||"—"],["Size",s.last_size||"—"],["Duration",s.last_duration_s!=null?s.last_duration_s+" s":"—"],["File",s.last_file||"—"]];
+  const rows=[["Last run",s.last_run||"—"],["Size",s.last_size||"—"],["Duration",s.last_duration_s!=null?s.last_duration_s+" s":"—"],["Stitcher used",s.last_stitcher||"—"],["File",s.last_file||"—"]];
   if(s.last_error) rows.push(["Error",s.last_error]);
   for(const [k,v] of rows){ const d=document.createElement("div"); d.className="kv"; d.innerHTML=`<span class="muted">${k}</span><span>${v}</span>`; kv.appendChild(d); }
 }
