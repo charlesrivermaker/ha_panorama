@@ -39,6 +39,11 @@ def main():
     log.info("Camera Panorama starting (camera=%s, %sx%s, preset=%r, k1=%s)",
              cfg["camera_host"], cfg["columns"], cfg["rows"],
              cfg.get("preset"), cfg["undistort"])
+    if not os.path.isdir("/media"):
+        log.warning("/media is not mounted yet -- captures will fail until a "
+                    "media folder exists on the HA box (create one via the "
+                    "Samba/SSH add-on, then restart). Calibration and grab still "
+                    "work without it.")
 
     capture = CaptureManager(config.load)
 

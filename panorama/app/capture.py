@@ -53,8 +53,30 @@ class CaptureManager:
             return dict(self.state)
 
     def _media_dir(self, cfg) -> str:
+        """Return (and create) the output dir. Raises RuntimeError with an
+        actionable message if /media is missing or not writable."""
+        if not os.path.isdir(MEDIA_ROOT):
+            raise RuntimeError(
+                f"Media directory '{MEDIA_ROOT}' is not present in the add-on. "
+                "Home Assistant only mounts it once a media folder exists: create "
+                "a 'media' folder on your HA box (e.g. via the Samba/SSH add-on, "
+                "or Settings > System > Storage), then restart this add-on. "
+                "The add-on already requests the 'media' mapping -- nothing to "
+                "change in its config."
+            )
         d = os.path.join(MEDIA_ROOT, cfg.get("media_subdir", "panorama"))
-        os.makedirs(d, exist_ok=True)
+        try:
+            os.makedirs(d, exist_ok=True)
+        except OSError as exc:
+            raise RuntimeError(
+                f"Could not create output directory '{d}': {exc}. Check that the "
+                "add-on has write access to /media on your HA box."
+            ) from exc
+        if not os.access(d, os.W_OK):
+            raise RuntimeError(
+                f"Output directory '{d}' exists but is not writable by the "
+                "add-on. Check the /media mount permissions on your HA box."
+            )
         return d
 
     def _make_onvif(self, cfg):
@@ -120,6 +142,15 @@ class CaptureManager:
         try:
             cfg = self._load()
             os.makedirs(WORKDIR, exist_ok=True)
+            # Fail fast (before the multi-minute capture) if output can't be stored.
+            try:
+                mdir = self._media_dir(cfg)
+            except RuntimeError as exc:
+                log.error("%s", exc)
+                self._set_state(running=False, last_status="error", last_error=str(exc),
+                                last_run=dt.datetime.now().isoformat(timespec="seconds"))
+                self._safe_cb_state()
+                return False
             self._set_state(running=True, last_status="running", last_error=None)
             if self.on_result:
                 self._safe_cb_state()
@@ -152,7 +183,6 @@ class CaptureManager:
                 return False
 
             ts = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
-            mdir = self._media_dir(cfg)
             dest = os.path.join(mdir, f"panorama_{ts}.jpg")
             shutil.copy2(src, dest)
             shutil.copy2(src, os.path.join(mdir, "latest.jpg"))
