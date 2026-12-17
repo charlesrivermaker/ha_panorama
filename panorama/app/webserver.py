@@ -14,9 +14,9 @@ log = logging.getLogger("panorama.web")
 
 SAFE_KEYS = (
     "camera_host", "preset", "columns", "rows", "undistort", "stitcher", "stitch_scale",
-    "pan_speed", "tilt_speed", "pan_burst", "tilt_burst", "settle",
-    "preset_settle_timeout", "verify_moves", "schedule", "run_on_startup",
-    "keep_history", "preview_max_px", "media_subdir",
+    "pan_burst", "tilt_burst", "settle", "preset_settle_timeout", "verify_moves",
+    "overlap_map", "schedule", "run_on_startup", "keep_history", "preview_max_px",
+    "media_subdir",
 )
 
 
@@ -41,7 +41,11 @@ def create_app(capture, cfg_module) -> Flask:
 
     @app.post("/api/capture")
     def do_capture():
-        started = capture.capture_async("rest")
+        # Optional {"overlap_map": true} forces the overlap diagnostic on for
+        # just this run (a quick settings check), without changing saved config.
+        body = request.get_json(silent=True) or {}
+        extra = {"overlap_map": True} if body.get("overlap_map") else None
+        started = capture.capture_async("rest", extra_cfg=extra)
         code = 202 if started else 409
         return jsonify({"started": started,
                         "reason": None if started else "a capture is already running"}), code
@@ -54,6 +58,16 @@ def create_app(capture, cfg_module) -> Flask:
             return jsonify({"error": "no panorama yet"}), 404
         with open(path, "rb") as fh:
             return _jpeg(fh.read())
+
+    @app.get("/api/latest_overlap.png")
+    def latest_overlap():
+        cfg = cfg_module.load()
+        path = os.path.join("/media", cfg.get("media_subdir", "panorama"),
+                            "latest_overlap.png")
+        if not os.path.exists(path):
+            return jsonify({"error": "no overlap map yet"}), 404
+        with open(path, "rb") as fh:
+            return Response(fh.read(), mimetype="image/png")
 
     @app.post("/api/grab")
     def grab():

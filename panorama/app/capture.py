@@ -9,6 +9,7 @@ import glob
 import io
 import logging
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -20,11 +21,34 @@ import onvif_panorama as engine
 
 log = logging.getLogger("panorama.capture")
 
+# Parse the engine's live stdout into a coarse progress phase for the Web UI.
+_CAP_RE = re.compile(r"\[cap\].*?total\s+(\d+)/(\d+)")
+_PHASES = (
+    ("[preset]", "Recalling preset…"),
+    ("[seek]", "Seeking to start corner…"),
+    ("[home]", "Homing to travel limits…"),
+    ("[zoom]", "Zooming lens…"),
+    ("[pre-move]", "Positioning…"),
+    ("[undistort]", "Dewarping frames…"),
+    ("[scale]", "Downscaling frames…"),
+    ("[save]", "Saving frames…"),
+    ("[overlap]", "Building overlap map…"),
+    ("[stitch]", "Stitching panorama…"),
+    ("[done]", "Finishing…"),
+)
+
 APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENGINE = os.path.join(APP_DIR, "onvif_panorama.py")
 WORKDIR = "/data/work"
 MEDIA_ROOT = "/media"
 SHARE_ROOT = "/share"
+
+
+def _rm(path: str):
+    try:
+        os.remove(path)
+    except OSError:
+        pass
 
 
 def _describe_failure(returncode: int, output: str, cfg) -> str:
@@ -67,6 +91,8 @@ class CaptureManager:
             "last_file": None,
             "last_error": None,
             "last_size": None,
+            "overlap": False,     # did the last successful capture make an overlap map
+            "progress": None,     # {phase, label, done, total} while running
         }
 
     # ----- helpers ----------------------------------------------------
@@ -77,6 +103,23 @@ class CaptureManager:
     def get_state(self) -> dict:
         with self._state_lock:
             return dict(self.state)
+
+    def _update_progress(self, line: str):
+        """Turn one streamed engine line into a progress update for the UI."""
+        m = _CAP_RE.search(line)
+        if m:
+            done, total = int(m.group(1)), int(m.group(2))
+            self._set_state(progress={"phase": "capturing", "done": done,
+                                      "total": total,
+                                      "label": f"Capturing image {done} / {total}"})
+            return
+        for tok, label in _PHASES:
+            if line.startswith(tok):
+                with self._state_lock:
+                    prog = dict(self.state.get("progress") or {})
+                prog.update(phase=tok.strip("[]"), label=label)
+                self._set_state(progress=prog)
+                return
 
     def _media_dir(self, cfg) -> str:
         """Return (and create) the output dir. Raises RuntimeError with an
@@ -165,15 +208,21 @@ class CaptureManager:
             args += ["--overlap-map", os.path.join(WORKDIR, "overlap.png")]
         return args
 
-    def capture(self, trigger: str = "manual") -> bool:
+    def capture(self, trigger: str = "manual", extra_cfg: dict | None = None) -> bool:
         """Run one capture. Returns True on success. Non-blocking-safe: if a
-        capture is already running, this returns False immediately."""
+        capture is already running, this returns False immediately. `extra_cfg`
+        overrides config just for this run (e.g. force the overlap map on for a
+        UI test capture without changing the saved settings)."""
         if not self._lock.acquire(blocking=False):
             log.warning("Capture requested (%s) but one is already running", trigger)
             return False
         try:
             cfg = self._load()
+            if extra_cfg:
+                cfg = {**cfg, **extra_cfg}
             os.makedirs(WORKDIR, exist_ok=True)
+            # Clear last run's overlap so a crashed run can't copy a stale one.
+            _rm(os.path.join(WORKDIR, "overlap.png"))
             # Fail fast (before the multi-minute capture) if output can't be stored.
             try:
                 mdir = self._media_dir(cfg)
@@ -183,7 +232,10 @@ class CaptureManager:
                                 last_run=dt.datetime.now().isoformat(timespec="seconds"))
                 self._safe_cb_state()
                 return False
-            self._set_state(running=True, last_status="running", last_error=None)
+            total0 = int(cfg.get("columns", 0) or 0) * int(cfg.get("rows", 0) or 0)
+            self._set_state(running=True, last_status="running", last_error=None,
+                            progress={"phase": "starting", "done": 0,
+                                      "total": total0, "label": "Starting…"})
             if self.on_result:
                 self._safe_cb_state()
             t0 = time.time()
@@ -214,6 +266,7 @@ class CaptureManager:
                     line = line.rstrip("\n")
                     log.info("[engine] %s", line)
                     tail.append(line)
+                    self._update_progress(line)
                 proc.wait()
             finally:
                 watchdog.cancel()
@@ -225,14 +278,15 @@ class CaptureManager:
                     err = _describe_failure(proc.returncode, "\n".join(tail), cfg)
                 log.error("Capture failed: %s", err)
                 self._set_state(running=False, last_status="error", last_error=err,
-                                last_run=dt.datetime.now().isoformat(timespec="seconds"))
+                                last_run=dt.datetime.now().isoformat(timespec="seconds"),
+                                progress=None)
                 self._safe_cb_state()
                 return False
 
             src = os.path.join(WORKDIR, "panorama.jpg")
             if not os.path.exists(src):
                 self._set_state(running=False, last_status="error",
-                                last_error="no output file produced")
+                                last_error="no output file produced", progress=None)
                 self._safe_cb_state()
                 return False
 
@@ -245,6 +299,9 @@ class CaptureManager:
             if cfg.get("overlap_map") and os.path.exists(ov_src):
                 shutil.copy2(ov_src, os.path.join(mdir, f"panorama_{ts}_overlap.png"))
                 shutil.copy2(ov_src, os.path.join(mdir, "latest_overlap.png"))
+            else:
+                # Don't leave a stale latest_overlap.png paired with a fresh panorama.
+                _rm(os.path.join(mdir, "latest_overlap.png"))
             if cfg.get("also_save_to_share"):
                 try:
                     sdir = os.path.join(SHARE_ROOT, cfg.get("media_subdir", "panorama"))
@@ -253,6 +310,8 @@ class CaptureManager:
                     shutil.copy2(src, os.path.join(sdir, f"panorama_{ts}.jpg"))
                     if cfg.get("overlap_map") and os.path.exists(ov_src):
                         shutil.copy2(ov_src, os.path.join(sdir, "latest_overlap.png"))
+                    else:
+                        _rm(os.path.join(sdir, "latest_overlap.png"))
                 except OSError as exc:
                     log.warning("share copy failed: %s", exc)
 
@@ -265,7 +324,8 @@ class CaptureManager:
             self._set_state(running=False, last_status="ok", last_error=None,
                             last_run=dt.datetime.now().isoformat(timespec="seconds"),
                             last_duration_s=dur, last_file=dest,
-                            last_size=f"{size[0]}x{size[1]}")
+                            last_size=f"{size[0]}x{size[1]}",
+                            overlap=bool(cfg.get("overlap_map")), progress=None)
             if self.on_result:
                 try:
                     self.on_result(dest, preview)
@@ -275,16 +335,18 @@ class CaptureManager:
             return True
         except Exception as exc:                # noqa: BLE001
             log.exception("Capture crashed")
-            self._set_state(running=False, last_status="error", last_error=str(exc))
+            self._set_state(running=False, last_status="error", last_error=str(exc),
+                            progress=None)
             self._safe_cb_state()
             return False
         finally:
             self._lock.release()
 
-    def capture_async(self, trigger: str = "manual") -> bool:
+    def capture_async(self, trigger: str = "manual", extra_cfg: dict | None = None) -> bool:
         if self._lock.locked():
             return False
-        threading.Thread(target=self.capture, args=(trigger,), daemon=True).start()
+        threading.Thread(target=self.capture, args=(trigger, extra_cfg),
+                         daemon=True).start()
         return True
 
     def _safe_cb_state(self):

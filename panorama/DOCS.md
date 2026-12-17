@@ -29,7 +29,7 @@ there's an **Ingress web UI** for tuning the dewarp strength.
 | `rows` | Tilt rows (y) |
 | `undistort` | Barrel-correction `k1` (e.g. `-0.17` wide, `-0.08` zoomed). Use the UI to find it |
 | `stitch_scale` | Downscale every frame by this factor (`0.1`–`1.0`) **before** stitching. Lower it (e.g. `0.6`) to cut stitch memory + output size on a low-RAM host while keeping the same coverage. `1.0` = full resolution |
-| `pan_burst` / `tilt_burst` | Seconds of motion between shots. This sets how far the head travels per step (this camera moves at a fixed speed), so smaller = more overlap between frames |
+| `pan_burst` / `tilt_burst` | Shown on the config page as **Pan time** / **Tilt time**. Seconds of motion between shots — this sets how far the head travels per step (this camera moves at a fixed speed), so smaller = more overlap between frames. (The config key is still `pan_burst`/`tilt_burst` for compatibility with existing installs.) |
 | `settle` | Seconds to settle before each grab |
 | `preset_settle_timeout` | Max seconds to wait for a preset recall to finish moving |
 | `stitcher` | `auto` (recommended), `package`, `opencv`, `neighbors`, `phase` |
@@ -51,7 +51,12 @@ the add-on.
 
 ## Using the Web UI
 
-- **Capture now** — run a capture immediately; watch status update.
+- **Capture now** — run a capture immediately. A progress bar shows the live
+  stage ("Capturing image 37 / 52", then dewarping / stitching / saving).
+- **Test capture + overlap** — runs a full capture with the current settings and
+  *also* builds the overlap map, then shows both the panorama and the overlap map
+  below — a quick way to check framing/overlap without enabling `overlap_map` in
+  the config.
 - **Grid & dewarp settings** — adjust columns/rows/preset/k1/stitcher and **Save**.
 - **Dewarp calibration** — *Grab & compare* takes one frame at the preset and shows
   it dewarped at several `k1` values side by side. Pick the one where straight
@@ -62,7 +67,8 @@ the add-on.
 
 `/media/<media_subdir>/latest.jpg` plus timestamped `panorama_YYYYmmdd_HHMMSS.jpg`
 (pruned to `keep_history`). Browse them under **Media** in HA, or point a
-**Local File** camera at `latest.jpg`.
+**Local File** camera at `latest.jpg`. When the overlap map is built, it lands
+alongside as `latest_overlap.png` / `panorama_YYYYmmdd_HHMMSS_overlap.png`.
 
 ## Triggering from Home Assistant
 

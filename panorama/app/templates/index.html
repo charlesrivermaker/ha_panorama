@@ -39,14 +39,24 @@
     <h2>Status &amp; capture</h2>
     <div class="row">
       <button id="btn-capture">📸 Capture now</button>
+      <button class="secondary" id="btn-test">🧪 Test capture + overlap</button>
       <span id="status-pill" class="pill idle">idle</span>
       <span id="status-note" class="muted"></span>
+    </div>
+    <p class="muted" style="margin:8px 0 0">"Test capture" runs a full capture with the current settings and also builds the overlap map, so you can check framing/overlap without turning the map on in the add-on config. Both images show below when it finishes.</p>
+    <div id="progress-wrap" style="display:none; margin-top:12px">
+      <div style="height:16px; background:#15151a; border:1px solid #34343c; border-radius:8px; overflow:hidden">
+        <div id="progress-bar" style="height:100%; width:0%; background:#3b82f6; transition:width .3s"></div>
+      </div>
+      <div id="progress-label" class="muted" style="margin-top:4px"></div>
     </div>
     <div id="status-kv" style="margin-top:10px"></div>
     <div class="row" style="margin-top:12px">
       <button class="secondary" id="btn-refresh-latest">Show latest panorama</button>
     </div>
     <img id="latest" class="preview" style="display:none" alt="latest panorama">
+    <div id="overlap-cap" class="muted" style="display:none; margin-top:10px">Overlap map (red=gap · blue=no overlap · green=good · amber/red=heavy):</div>
+    <img id="overlap" class="preview" style="display:none" alt="overlap map">
   </div>
 
   <div class="card">
@@ -102,15 +112,43 @@ async function jget(url){ const r=await fetch(url); if(!r.ok) throw new Error((a
 async function jpost(url, body){ const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})}); return r; }
 async function blobPost(url, body){ const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})}); if(!r.ok){ throw new Error((await r.json().catch(()=>({error:r.status}))).error); } return URL.createObjectURL(await r.blob()); }
 
+function renderProgress(s){
+  const wrap=$("progress-wrap"), bar=$("progress-bar"), lbl=$("progress-label");
+  if(!s.running || !s.progress){ wrap.style.display="none"; return; }
+  wrap.style.display="block";
+  const p=s.progress;
+  if(p.phase==="capturing" && p.total){
+    const pct=Math.round(100*p.done/p.total);
+    bar.style.width=pct+"%"; bar.style.background="#3b82f6";
+    lbl.textContent=`${p.label} (${pct}%)`;
+  } else {
+    // processing stages are indeterminate: fill the bar and show the stage name
+    bar.style.width="100%"; bar.style.background="#78500f";
+    lbl.textContent=p.label||p.phase||"working…";
+  }
+}
+
 function renderStatus(s){
   const pill=$("status-pill"); const map={ok:"ok",error:"err",running:"run",idle:"idle"};
   pill.className="pill "+(map[s.last_status]||"idle"); pill.textContent=s.last_status||"idle";
   $("status-note").textContent = s.running ? "capturing…" : "";
   $("btn-capture").disabled = !!s.running;
+  $("btn-test").disabled = !!s.running;
+  renderProgress(s);
   const kv=$("status-kv"); kv.innerHTML="";
   const rows=[["Last run",s.last_run||"—"],["Size",s.last_size||"—"],["Duration",s.last_duration_s!=null?s.last_duration_s+" s":"—"],["File",s.last_file||"—"]];
   if(s.last_error) rows.push(["Error",s.last_error]);
   for(const [k,v] of rows){ const d=document.createElement("div"); d.className="kv"; d.innerHTML=`<span class="muted">${k}</span><span>${v}</span>`; kv.appendChild(d); }
+}
+
+// Load the latest panorama, and the overlap map if one exists (404 -> hidden).
+function showLatest(){
+  const t=Date.now();
+  const i=$("latest"); i.style.display="block"; i.src="api/latest.jpg?t="+t;
+  const ov=$("overlap"), cap=$("overlap-cap");
+  ov.onload=()=>{ ov.style.display="block"; cap.style.display="block"; };
+  ov.onerror=()=>{ ov.style.display="none"; cap.style.display="none"; };
+  ov.src="api/latest_overlap.png?t="+t;
 }
 
 function fillSettings(c){
@@ -123,7 +161,15 @@ function fillSettings(c){
 // Status is polled; the settings form is NOT re-filled on the poll (that would
 // clobber your in-progress edits). The form is loaded once, and again only
 // after an explicit Save or Reset.
-async function refreshStatus(){ try{ const d=await jget("api/status"); renderStatus(d.state); }catch(e){ note("status-note",String(e.message||e),true); } }
+let prevRunning=false, wantResult=false;
+async function refreshStatus(){
+  try{
+    const d=await jget("api/status"); const s=d.state; renderStatus(s);
+    // When a capture we started finishes OK, auto-show the result + overlap.
+    if(prevRunning && !s.running && s.last_status==="ok" && wantResult){ wantResult=false; showLatest(); }
+    prevRunning=!!s.running;
+  }catch(e){ note("status-note",String(e.message||e),true); }
+}
 async function loadSettings(){ try{ fillSettings(await jget("api/settings")); }catch(e){ note("save-note","load failed: "+(e.message||e),true); } }
 
 async function loadPresets(selectCurrent){
@@ -136,8 +182,9 @@ async function loadPresets(selectCurrent){
   }catch(e){ note("save-note","preset list failed: "+(e.message||e),true); }
 }
 
-$("btn-capture").onclick=async()=>{ const r=await jpost("api/capture"); if(r.status===409) note("status-note","already running"); setTimeout(refreshStatus,800); };
-$("btn-refresh-latest").onclick=()=>{ const i=$("latest"); i.style.display="block"; i.src="api/latest.jpg?t="+Date.now(); };
+$("btn-capture").onclick=async()=>{ const r=await jpost("api/capture"); if(r.status===409){ note("status-note","already running"); } else { wantResult=true; note("status-note","capture started…"); } setTimeout(refreshStatus,600); };
+$("btn-test").onclick=async()=>{ const r=await jpost("api/capture",{overlap_map:true}); if(r.status===409){ note("status-note","already running"); } else { wantResult=true; note("status-note","test capture started (builds overlap map)…"); } setTimeout(refreshStatus,600); };
+$("btn-refresh-latest").onclick=showLatest;
 $("btn-save").onclick=async()=>{
   const body={columns:+$("s-columns").value, rows:+$("s-rows").value, preset:$("s-preset").value, undistort:+$("s-undistort").value, stitcher:$("s-stitcher").value, stitch_scale:+$("s-stitch-scale").value};
   const r=await jpost("api/settings",body); const j=await r.json();
@@ -162,7 +209,7 @@ $("btn-grab").onclick=async()=>{
   catch(e){ note("cal-note","grab failed: "+(e.message||e),true); }
 };
 
-refreshStatus(); loadPresets(true).then(loadSettings); setInterval(refreshStatus, 4000);
+refreshStatus(); loadPresets(true).then(loadSettings); setInterval(refreshStatus, 2000);
 </script>
 </body>
 </html>

@@ -1,0 +1,75 @@
+configuration:
+  camera_host:
+    name: Camera host / IP
+    description: Hostname or IP address of the ONVIF PTZ camera.
+  onvif_user:
+    name: ONVIF username
+    description: Username for the camera's ONVIF (SOAP) service.
+  onvif_password:
+    name: ONVIF password
+    description: Password for the ONVIF user.
+  snapshot_user:
+    name: Snapshot username
+    description: HTTP user for the JPEG snapshot (the camera's system login; often "root").
+  snapshot_password:
+    name: Snapshot password
+    description: HTTP password for the snapshot user. Leave blank if none.
+  preset:
+    name: Preset token
+    description: ONVIF preset recalled as the start corner + zoom before each capture (sets both position and field of view). Blank = home to the mechanical limits instead.
+  columns:
+    name: Columns (images across)
+    description: Number of frames captured across the pan sweep (x).
+  rows:
+    name: Rows (tilt rows)
+    description: Number of tilt rows (y). 1 = a single horizontal sweep.
+  undistort:
+    name: Dewarp strength (k1)
+    description: Fisheye barrel correction applied to each frame. Negative flattens the bow; about -0.08 to -0.17 suits this lens. Use the web UI's calibration tool to pick it.
+  stitch_scale:
+    name: Stitch scale (0.1–1.0)
+    description: Downscale every frame by this factor before stitching. Lower it (e.g. 0.6) to cut memory and output size on a low-RAM host while keeping the same coverage. 1.0 = full resolution.
+  pan_burst:
+    name: Pan time (seconds per column)
+    description: Seconds the camera pans between shots. This sets how far it moves per column (the camera pans at a fixed speed, so the time — not a speed — controls the distance). Smaller = more horizontal overlap between frames.
+  tilt_burst:
+    name: Tilt time (seconds per row)
+    description: Seconds the camera tilts between rows. Smaller = more vertical overlap between rows.
+  settle:
+    name: Settle time (seconds)
+    description: Pause after each move before grabbing a frame, so the image isn't taken mid-travel.
+  preset_settle_timeout:
+    name: Preset settle timeout (seconds)
+    description: Max seconds to wait for a preset recall to finish before capturing (it proceeds as soon as motion stops).
+  stitcher:
+    name: Stitcher
+    description: auto (recommended) tries the best available engine; package/opencv/neighbors/phase force a specific one.
+  verify_moves:
+    name: Verify moves
+    description: Re-shoot a pan step if the camera dropped the move (recommended on).
+  overlap_map:
+    name: Save overlap map
+    description: Also save a diagnostic image next to each panorama showing how much adjacent frames overlap (coverage heatmap + measured overlap %). A tuning aid for the pan/tilt times. You can also build it on demand from the web UI's "Test capture" button without enabling it here.
+  schedule:
+    name: Schedule (cron)
+    description: Cron expression for periodic captures, in the Home Assistant timezone. Default "0 10 * * *" = 10:00 AM daily. Blank = no scheduled captures.
+  run_on_startup:
+    name: Capture on startup
+    description: Run one capture shortly after the add-on starts.
+  keep_history:
+    name: Keep history
+    description: How many timestamped panoramas (and overlap maps) to retain. 0 = keep all.
+  preview_max_px:
+    name: Preview max pixels
+    description: Longest-edge size of the preview image sent to MQTT / the web UI.
+  media_subdir:
+    name: Media subfolder
+    description: Subfolder under /media where panoramas are stored.
+  also_save_to_share:
+    name: Also save to /share
+    description: Additionally copy the latest panorama into /share.
+  log_level:
+    name: Log level
+    description: Verbosity of the add-on log.
+network:
+  8098/tcp: Optional REST API for rest_command / curl (MQTT is the preferred trigger).

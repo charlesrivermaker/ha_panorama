@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.10
+
+- Web UI: new **Test capture + overlap** button runs a full capture with the
+  current settings and also builds the overlap map (without enabling it in the
+  config), then shows both the panorama and the overlap map inline — a quick way
+  to check framing/overlap.
+- Web UI: live **progress bar** during a capture — "Capturing image X / Y" while
+  shooting, then the processing stage (dewarping / stitching / saving). Status
+  now polls every 2 s.
+- Renamed the **Pan time** / **Tilt time** options on the Configuration page (via
+  a new `translations/en.yaml` that also gives every option a friendlier name and
+  description). The underlying config keys stay `pan_burst` / `tilt_burst`, so
+  existing installs keep their tuned values.
+
 ## 1.0.9
 
 - Add an optional `overlap_map` diagnostic. When enabled, each capture also
