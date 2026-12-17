@@ -34,6 +34,7 @@ there's an **Ingress web UI** for tuning the dewarp strength.
 | `preset_settle_timeout` | Max seconds to wait for a preset recall to finish moving |
 | `stitcher` | `auto` (recommended), `package`, `opencv`, `neighbors`, `phase` |
 | `verify_moves` | Re-shoot a pan step if the camera dropped the move (recommended on) |
+| `overlap_map` | Also save a diagnostic image (`latest_overlap.png` + `panorama_<ts>_overlap.png`) next to each panorama, showing how much adjacent frames overlap: a coverage heatmap (red = gap, blue = no overlap, green = good 2×, amber/red = heavy) with the measured horizontal/vertical overlap %. Use it to tune `pan_burst` / `tilt_burst` — aim for green (~20–40% overlap) with no red gaps |
 | `schedule` | **Cron** expression for periodic captures, in the HA timezone. Default `0 10 * * *` = 10:00 AM daily (`0 * * * *` = hourly, `0 */6 * * *` = every 6 h). Blank = off |
 | `run_on_startup` | Capture once shortly after the add-on starts |
 | `keep_history` | How many timestamped panoramas to keep in `/media` |

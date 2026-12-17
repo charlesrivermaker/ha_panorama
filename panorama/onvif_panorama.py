@@ -473,6 +473,160 @@ def stitch_neighbors(frame_paths, rows, cols):
     return Image.fromarray(np.asarray(pano)[:, :, ::-1])
 
 
+def _best_advance(a, b, axis=1, min_frac=0.03):
+    """Measure how far frame b is advanced from frame a along `axis`
+    (1 = horizontal/right neighbour, 0 = vertical/below neighbour) by scanning
+    only POSITIVE shifts and scoring the overlap region with normalized
+    cross-correlation. Unlike phase correlation this has no half-width
+    wrap-around ambiguity, so it reads sub-50%-overlap steps correctly.
+    Returns (advance_px, confidence -1..1)."""
+    n = a.shape[axis]
+    best_s, best_c = n, -2.0
+    for s in range(max(1, int(n * min_frac)), n):
+        if axis == 1:
+            oa, ob = a[:, s:], b[:, :n - s]
+        else:
+            oa, ob = a[s:, :], b[:n - s, :]
+        if oa.size < 64:
+            break
+        va = oa - oa.mean()
+        vb = ob - ob.mean()
+        d = float(np.sqrt((va * va).sum() * (vb * vb).sum()))
+        if d <= 0:
+            continue
+        c = float((va * vb).sum() / d)
+        if c > best_c:
+            best_c, best_s = c, s
+    return best_s, best_c
+
+
+def overlap_map(frames, rows, cols, out_path, target_w=200):
+    """Render a diagnostic image showing how much adjacent capture frames
+    overlap -- a tuning aid for the --burst / --tilt-burst distances.
+
+    It measures the typical horizontal step between side-by-side frames and the
+    vertical step between stacked rows (phase correlation on downscaled frames),
+    lays every frame out on a regular grid at those measured steps, and colours
+    the canvas by how many frames cover each pixel:
+        0 = GAP (nothing captured there -- the stitch will have a hole)
+        1 = single coverage (no overlap margin -- fragile stitch)
+        2 = good (a neighbour overlaps)
+        3+ = heavy overlap (wasted travel; bursts could be larger)
+    Each frame footprint is outlined and numbered in capture order, and the
+    measured horizontal/vertical overlap fractions are printed in a legend.
+    Returns out_path (or None if there was nothing to draw)."""
+    from PIL import ImageDraw
+    n = len(frames)
+    if n < 1:
+        return None
+    rows = max(1, rows)
+    cols = cols or n
+    scale = min(1.0, target_w / float(frames[0].width))
+    fw = max(1, int(round(frames[0].width * scale)))
+    fh = max(1, int(round(frames[0].height * scale)))
+    small = [f.resize((fw, fh)) for f in frames]
+    grays = [np.asarray(f.convert('L'), dtype=np.float32) for f in small]
+    pos = _grid_positions(n, rows, cols)
+    idx_at = {rc: i for i, rc in enumerate(pos)}
+    hmag, vmag = [], []
+    h_total = h_bad = v_total = v_bad = 0
+    for (r, c), i in idx_at.items():
+        j = idx_at.get((r, c + 1))               # right neighbour (same row)
+        if j is not None:
+            h_total += 1
+            s, conf = _best_advance(grays[i], grays[j], axis=1)
+            if conf > 0.12:                      # ignore unmatchable pairs
+                hmag.append(s)
+            else:
+                h_bad += 1                        # no measurable overlap / flat scene
+        j = idx_at.get((r + 1, c))               # neighbour in the row below
+        if j is not None:
+            v_total += 1
+            s, conf = _best_advance(grays[i], grays[j], axis=0)
+            if conf > 0.12:
+                vmag.append(s)
+            else:
+                v_bad += 1
+
+    def _med(xs, fb):
+        xs = sorted(xs)
+        return xs[len(xs) // 2] if xs else fb
+
+    # When a dimension has neighbours but none could be matched, the overlap is
+    # unmeasurable (frames don't overlap, or the scene is too flat) -- fall back
+    # to abutting for the layout but flag it rather than report a bogus 0%.
+    h_measured = bool(hmag)
+    v_measured = bool(vmag)
+    hx = _med(hmag, fw)          # horizontal advance per column (small-scale px)
+    vy = _med(vmag, fh)          # vertical advance per row
+    ov_h = max(0.0, 1.0 - hx / float(fw))
+    ov_v = max(0.0, 1.0 - vy / float(fh))
+    unmeasurable = (h_total and not h_measured) or (v_total and not v_measured)
+
+    margin = 8
+    W = int(round((cols - 1) * hx)) + fw + 2 * margin
+    H = int(round((rows - 1) * vy)) + fh + 2 * margin
+    cov = np.zeros((H, W), dtype=np.int32)
+    boxes = []
+    for i, (r, c) in enumerate(pos):
+        x0 = margin + int(round(c * hx))
+        y0 = margin + int(round(r * vy))
+        cov[y0:y0 + fh, x0:x0 + fw] += 1
+        boxes.append((i, x0, y0))
+
+    palette = {0: (110, 25, 25),    # gap        -> dark red
+               1: (35, 85, 150),    # single     -> blue
+               2: (45, 150, 65),    # good       -> green
+               3: (215, 155, 45)}   # heavy      -> amber
+    rgb = np.full((H, W, 3), 20, dtype=np.uint8)
+    for k, col in palette.items():
+        rgb[cov == k] = col
+    rgb[cov >= 4] = (200, 60, 40)                # 4+ -> red
+
+    foot = 58
+    canvas = Image.new('RGB', (W, H + foot), (20, 20, 20))
+    canvas.paste(Image.fromarray(rgb), (0, 0))
+    draw = ImageDraw.Draw(canvas)
+    for i, x0, y0 in boxes:
+        draw.rectangle([x0, y0, x0 + fw - 1, y0 + fh - 1], outline=(255, 255, 255))
+        draw.text((x0 + 3, y0 + 2), str(i), fill=(255, 255, 255))
+    legend = [((110, 25, 25), "gap"), ((35, 85, 150), "1x"),
+              ((45, 150, 65), "2x good"), ((215, 155, 45), "3x"),
+              ((200, 60, 40), "4x+")]
+    lx = margin
+    for col, label in legend:
+        draw.rectangle([lx, H + 8, lx + 14, H + 22], fill=col, outline=(200, 200, 200))
+        draw.text((lx + 18, H + 10), label, fill=(230, 230, 230))
+        lx += 18 + 7 * len(label) + 14
+    # Only count as a gap an uncovered pixel INSIDE the frame-coverage region;
+    # the cosmetic outer margin is always uncovered and isn't a real hole.
+    xs0 = [b[1] for b in boxes]
+    ys0 = [b[2] for b in boxes]
+    gaps = bool((cov[min(ys0):max(ys0) + fh, min(xs0):max(xs0) + fw] == 0).any())
+
+    def _dim(measured, ov, bad, total, single_lbl):
+        if measured:
+            txt = f"{ov:.0%}"
+            if bad:
+                txt += f" ({bad}/{total} unmatched)"
+            return txt
+        if total:
+            return "UNMEASURABLE"
+        return single_lbl
+
+    h_txt = _dim(h_measured, ov_h, h_bad, h_total, "n/a")
+    v_txt = _dim(v_measured, ov_v, v_bad, v_total, "single row")
+    warn = gaps or unmeasurable
+    note = "  GAPS PRESENT" if gaps else ("  OVERLAP UNMEASURABLE" if unmeasurable else "")
+    draw.text((margin, H + 34),
+              f"H overlap ~{h_txt}   V overlap ~{v_txt}   grid {rows}x{cols}{note}",
+              fill=(255, 120, 120) if warn else (230, 230, 230))
+    canvas.save(out_path)
+    print(f"[overlap] map -> {out_path}  (H~{h_txt}, V~{v_txt}, "
+          f"gaps={'YES' if gaps else ('UNMEASURABLE' if unmeasurable else 'none')})")
+    return out_path
+
+
 def make_composite(frames, frame_paths, mode, scale, rows=1, cols=0):
     chain = {"auto": ["package", "opencv", "phase"]}.get(mode, [mode])
     hint = {"opencv": "pip install opencv-python",
@@ -590,6 +744,11 @@ def main():
                          "residual bow but no artifacts. Stronger values (<= -0.35) "
                          "OVER-correct and smear the frame corners into radial 'swoosh' "
                          "streaks -- avoid. 'none' or '0' disables it")
+    ap.add_argument("--overlap-map", default="",
+                    help="also write a diagnostic image to this path showing how "
+                         "much adjacent frames overlap (coverage heatmap with the "
+                         "measured H/V overlap %%) -- a tuning aid for --burst / "
+                         "--tilt-burst. Empty = off")
     ap.add_argument("--out", default="panorama.jpg")
     ap.add_argument("--frames-dir", default="pano_frames")
     args = ap.parse_args()
@@ -701,6 +860,13 @@ def main():
         f.save(p, quality=92)
         frame_paths.append(p)
     print(f"[save] {len(frames)} frames -> {args.frames_dir}/")
+
+    if args.overlap_map:
+        # Produced before stitching so it's available even if a big stitch OOMs.
+        try:
+            overlap_map(frames, args.tilt_rows, args.steps, args.overlap_map)
+        except Exception as e:
+            print(f"[overlap] map failed ({e})")
 
     pano = make_composite(frames, frame_paths, args.stitcher, args.scale,
                           args.tilt_rows, args.steps)

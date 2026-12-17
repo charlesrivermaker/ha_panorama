@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.9
+
+- Add an optional `overlap_map` diagnostic. When enabled, each capture also
+  writes `latest_overlap.png` (and `panorama_<ts>_overlap.png`) next to the
+  panorama: a coverage heatmap that measures the real step between adjacent
+  frames and colours every pixel by how many frames cover it — red gaps, blue
+  single coverage, green healthy 2× overlap, amber/red heavy overlap — with the
+  measured horizontal/vertical overlap % in a legend. A tuning aid for
+  `pan_burst` / `tilt_burst`. The overlap is measured by a positive-advance
+  correlation search (no phase-correlation half-width ambiguity), so sub-50%
+  overlaps read correctly, and unmatchable neighbours are flagged as
+  "unmeasurable" rather than reported as a bogus 0%.
+
 ## 1.0.8
 
 - Remove the `pan_speed` / `tilt_speed` options and fix the move velocity at full

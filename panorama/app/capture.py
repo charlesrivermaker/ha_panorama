@@ -161,6 +161,8 @@ class CaptureManager:
             args += ["--home", "--zoom-out"]
         if not cfg.get("verify_moves", True):
             args.append("--no-verify-moves")
+        if cfg.get("overlap_map"):
+            args += ["--overlap-map", os.path.join(WORKDIR, "overlap.png")]
         return args
 
     def capture(self, trigger: str = "manual") -> bool:
@@ -238,12 +240,19 @@ class CaptureManager:
             dest = os.path.join(mdir, f"panorama_{ts}.jpg")
             shutil.copy2(src, dest)
             shutil.copy2(src, os.path.join(mdir, "latest.jpg"))
+            # Overlap diagnostic (optional) rides alongside the panorama.
+            ov_src = os.path.join(WORKDIR, "overlap.png")
+            if cfg.get("overlap_map") and os.path.exists(ov_src):
+                shutil.copy2(ov_src, os.path.join(mdir, f"panorama_{ts}_overlap.png"))
+                shutil.copy2(ov_src, os.path.join(mdir, "latest_overlap.png"))
             if cfg.get("also_save_to_share"):
                 try:
                     sdir = os.path.join(SHARE_ROOT, cfg.get("media_subdir", "panorama"))
                     os.makedirs(sdir, exist_ok=True)
                     shutil.copy2(src, os.path.join(sdir, "latest.jpg"))
                     shutil.copy2(src, os.path.join(sdir, f"panorama_{ts}.jpg"))
+                    if cfg.get("overlap_map") and os.path.exists(ov_src):
+                        shutil.copy2(ov_src, os.path.join(sdir, "latest_overlap.png"))
                 except OSError as exc:
                     log.warning("share copy failed: %s", exc)
 
@@ -290,12 +299,13 @@ class CaptureManager:
     def _prune(mdir: str, keep: int):
         if keep <= 0:
             return
-        files = sorted(glob.glob(os.path.join(mdir, "panorama_*.jpg")))
-        for old in files[:-keep]:
-            try:
-                os.remove(old)
-            except OSError:
-                pass
+        for pattern in ("panorama_*.jpg", "panorama_*_overlap.png"):
+            files = sorted(glob.glob(os.path.join(mdir, pattern)))
+            for old in files[:-keep]:
+                try:
+                    os.remove(old)
+                except OSError:
+                    pass
 
     # ----- calibration ------------------------------------------------
     def calibrate(self, k_values: list[float], use_preset: bool = True) -> bytes:
