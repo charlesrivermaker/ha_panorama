@@ -676,7 +676,10 @@ def main():
         ks = [float(v) for v in args.undistort.split(",")]
         k1, k2 = ks[0], (ks[1] if len(ks) > 1 else 0.0)
         print(f"[undistort] fisheye correction k1={k1} k2={k2}")
-        frames = [undistort_fisheye(f, k1, k2) for f in frames]
+        # Dewarp in place so we don't briefly hold both the original and the
+        # dewarped list in memory (matters on low-RAM hosts, e.g. an HA box).
+        for i in range(len(frames)):
+            frames[i] = undistort_fisheye(frames[i], k1, k2)
 
     os.makedirs(args.frames_dir, exist_ok=True)
     frame_paths = []

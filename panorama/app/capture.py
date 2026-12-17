@@ -26,6 +26,34 @@ MEDIA_ROOT = "/media"
 SHARE_ROOT = "/share"
 
 
+def _describe_failure(proc, cfg) -> str:
+    """Turn a failed engine run into an actionable message. A negative return
+    code means the process was killed by a signal -- on a low-RAM host that is
+    almost always the OOM killer during the dewarp/stitch of a large panorama."""
+    rc = proc.returncode
+    stdout_tail = "\n".join((proc.stdout or "").splitlines()[-6:]).strip()
+    if rc < 0:
+        import signal
+        try:
+            name = signal.Signals(-rc).name
+        except ValueError:
+            name = f"signal {-rc}"
+        n = int(cfg.get("columns", 0) or 0) * int(cfg.get("rows", 0) or 0)
+        msg = (f"engine killed by {name}. This almost always means the Home "
+               f"Assistant host ran out of memory while dewarping/stitching a "
+               f"large panorama ({cfg.get('columns')}x{cfg.get('rows')} = {n} "
+               f"full-resolution frames). Reduce columns/rows, or run on a host "
+               f"with more RAM/swap.")
+    else:
+        stderr_tail = (proc.stderr or "").strip()[-800:]
+        msg = f"engine exited with code {rc}."
+        if stderr_tail:
+            msg += f" stderr: {stderr_tail}"
+    if stdout_tail:
+        msg += f"\nlast engine output:\n{stdout_tail}"
+    return msg
+
+
 class CaptureManager:
     def __init__(self, config_loader):
         self._load = config_loader
@@ -168,7 +196,7 @@ class CaptureManager:
             for line in (proc.stdout or "").splitlines():
                 log.info("[engine] %s", line)
             if proc.returncode != 0:
-                err = (proc.stderr or "").strip()[-500:] or "engine returned non-zero"
+                err = _describe_failure(proc, cfg)
                 log.error("Capture failed: %s", err)
                 self._set_state(running=False, last_status="error", last_error=err,
                                 last_run=dt.datetime.now().isoformat(timespec="seconds"))

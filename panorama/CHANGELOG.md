@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.2
+
+- Report out-of-memory kills clearly. If the engine is killed by a signal
+  (typically the OOM killer during dewarp/stitch of a large panorama), the error
+  now says so and suggests reducing columns/rows or using a host with more RAM,
+  instead of the opaque "engine returned non-zero". The last lines of engine
+  output are included.
+- Lower peak memory: dewarp frames in place instead of briefly holding both the
+  original and dewarped frame lists (~halves the frame-list footprint).
+
+  Tip: a 15x5 (75-frame) 4K panorama needs several GB of RAM. On a small HA box,
+  start with a smaller grid (e.g. 10x4) and increase as memory allows.
+
 ## 1.0.1
 
 - Fail fast with an actionable message when `/media` is unavailable, instead of
