@@ -398,7 +398,12 @@ def stitch_package(frame_paths):
     of the automatic options; needs `pip install stitching`. SIFT + a lenient
     confidence threshold hold up better on low-texture scenes (blank walls)."""
     from stitching import Stitcher  # noqa
-    pano = Stitcher(detector="sift", confidence_threshold=0.3).stitch(list(frame_paths))
+    # crop=False: the package's auto-cropper (Cropper) raises "Invalid Contour"
+    # on some wide multi-row panoramas and aborts the whole stitch (forcing a
+    # fall back to the far inferior basic OpenCV Stitcher). We don't want it to
+    # trim content anyway -- a black border around a spherical pano is fine.
+    pano = Stitcher(detector="sift", confidence_threshold=0.3,
+                    crop=False).stitch(list(frame_paths))
     return Image.fromarray(np.asarray(pano)[:, :, ::-1])
 
 
@@ -472,7 +477,7 @@ def stitch_neighbors(frame_paths, rows, cols):
                 pairs += 1
     print(f"[neighbors] {rows}x{cols} grid -> matching {pairs} pairs "
           f"(vs {n * (n - 1) // 2} all-pairs)")
-    st = Stitcher(detector="sift", confidence_threshold=0.3)
+    st = Stitcher(detector="sift", confidence_threshold=0.3, crop=False)
     st.match_features = types.MethodType(
         lambda self, features: self.matcher.match_features(features, mask), st)
     pano = st.stitch(paths)

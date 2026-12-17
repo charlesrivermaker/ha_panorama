@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.13
+
+- Fix the high-quality `stitching` ("package"/"neighbors") stitchers aborting on
+  some wide multi-row panoramas: its auto-cropper raised "Invalid Contour" and
+  the whole stitch fell back to the far inferior basic OpenCV Stitcher (which
+  wraps everything onto a sphere and leaves big black borders / a detached row).
+  Both now run with `crop=False`, so the detail stitcher completes and includes
+  all frames. The output may carry a black border (expected for a spherical
+  projection); that's cosmetic and far better than the fallback.
+
 ## 1.0.12
 
 - Web UI: new **Make permanent** button writes the current Grid & dewarp settings
