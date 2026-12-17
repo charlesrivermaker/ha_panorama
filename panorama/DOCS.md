@@ -58,7 +58,11 @@ the add-on.
   *also* builds the overlap map, then shows both the panorama and the overlap map
   below — a quick way to check framing/overlap without enabling `overlap_map` in
   the config.
-- **Grid & dewarp settings** — adjust columns/rows/preset/k1/stitcher and **Save**.
+- **Grid & dewarp settings** — adjust columns/rows/preset/k1/stitcher/stitch
+  scale/pan time/tilt time. **Save settings** stores them as live overrides on
+  the box (immediate, cleared by **Reset to add-on Options**). **Make permanent**
+  writes them into the add-on's own Configuration (via the Supervisor API) so
+  they appear on the Configuration page and survive a Reset.
 - **Dewarp calibration** — *Grab & compare* takes one frame at the preset and shows
   it dewarped at several `k1` values side by side. Pick the one where straight
   lines (window bars, shelf edges) are straightest **without** the corners

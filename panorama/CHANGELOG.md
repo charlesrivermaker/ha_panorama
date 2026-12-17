@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.12
+
+- Web UI: new **Make permanent** button writes the current Grid & dewarp settings
+  into the add-on's own Options via the Supervisor API, so they show up on the
+  Configuration page and survive a "Reset to add-on Options" (unlike "Save
+  settings", which only stores live overrides on the box). The full options set
+  is sent so other fields aren't disturbed, and real passwords are preserved.
+
 ## 1.0.11
 
 - Web UI: **Pan time** and **Tilt time** are now tunable in the Grid & dewarp

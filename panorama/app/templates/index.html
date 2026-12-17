@@ -82,10 +82,12 @@
     <p class="muted">Stitch scale downscales every frame before stitching — lower it (e.g. 0.6) to cut memory/output size on a low-RAM box while keeping the same coverage. Pan/Tilt time set how far the camera moves between shots (it moves at a fixed speed) — <b>smaller = more overlap</b>. Use "Test capture + overlap" above to check the result.</p>
     <div class="row" style="margin-top:12px">
       <button id="btn-save">💾 Save settings</button>
+      <button class="secondary" id="btn-persist">⭳ Make permanent</button>
       <button class="secondary" id="btn-reset">↩︎ Reset to add-on Options</button>
       <button class="secondary" id="btn-reload-presets">↻ Reload presets</button>
       <span id="save-note" class="muted"></span>
     </div>
+    <p class="muted">"Save settings" stores these as live overrides on this box (take effect immediately, cleared by Reset). "Make permanent" writes them into the add-on's own Configuration so they show up on the Configuration page and survive a Reset.</p>
   </div>
 
   <div class="card">
@@ -189,11 +191,19 @@ async function loadPresets(selectCurrent){
 $("btn-capture").onclick=async()=>{ const r=await jpost("api/capture"); if(r.status===409){ note("status-note","already running"); } else { wantResult=true; note("status-note","capture started…"); } setTimeout(refreshStatus,600); };
 $("btn-test").onclick=async()=>{ const r=await jpost("api/capture",{overlap_map:true}); if(r.status===409){ note("status-note","already running"); } else { wantResult=true; note("status-note","test capture started (builds overlap map)…"); } setTimeout(refreshStatus,600); };
 $("btn-refresh-latest").onclick=showLatest;
+function settingsBody(){
+  return {columns:+$("s-columns").value, rows:+$("s-rows").value, preset:$("s-preset").value, undistort:+$("s-undistort").value, stitcher:$("s-stitcher").value, stitch_scale:+$("s-stitch-scale").value, pan_burst:+$("s-pan-burst").value, tilt_burst:+$("s-tilt-burst").value};
+}
 $("btn-save").onclick=async()=>{
-  const body={columns:+$("s-columns").value, rows:+$("s-rows").value, preset:$("s-preset").value, undistort:+$("s-undistort").value, stitcher:$("s-stitcher").value, stitch_scale:+$("s-stitch-scale").value, pan_burst:+$("s-pan-burst").value, tilt_burst:+$("s-tilt-burst").value};
-  const r=await jpost("api/settings",body); const j=await r.json();
+  const r=await jpost("api/settings",settingsBody()); const j=await r.json();
   if(r.ok){ fillSettings(j.config); note("save-note","saved ✓ ("+new Date().toLocaleTimeString()+")"); }
   else note("save-note", j.error||"save failed", true);
+};
+$("btn-persist").onclick=async()=>{
+  note("save-note","writing to add-on config…");
+  const r=await jpost("api/settings/persist",settingsBody()); const j=await r.json();
+  if(r.ok){ fillSettings(j.config); note("save-note","written to add-on config ✓ (permanent)"); }
+  else note("save-note", j.error||"write failed", true);
 };
 $("btn-reset").onclick=async()=>{
   const r=await jpost("api/settings/reset"); const j=await r.json();

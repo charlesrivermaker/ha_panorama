@@ -123,6 +123,58 @@ def clear_overrides() -> dict:
     return load()
 
 
+SUPERVISOR_OPTIONS_URL = "http://supervisor/addons/self/options"
+
+
+def write_options(updates: dict) -> dict:
+    """Persist the given OVERRIDABLE values into the add-on's own Options via the
+    Supervisor API, making them permanent (they survive a UI 'Reset' and show up
+    on the Configuration page). Clears the now-redundant UI overrides on success.
+    Returns the new effective config; raises RuntimeError on failure.
+
+    The Supervisor options endpoint *replaces* the stored options, so we must
+    send the COMPLETE set or omitted optional keys would revert to their schema
+    defaults. We build it from the on-disk options (which holds the real values,
+    including passwords), overlay any live non-secret edits, then apply updates.
+    """
+    token = os.environ.get("SUPERVISOR_TOKEN")
+    if not token:
+        raise RuntimeError(
+            "Supervisor API unavailable (no SUPERVISOR_TOKEN). Writing the add-on "
+            "config only works when running as a Home Assistant add-on."
+        )
+    base = dict(DEFAULTS)
+    base.update(_read_json(OPTIONS_PATH))          # real values, incl. passwords
+    for key, val in (_supervisor_options() or {}).items():
+        # Pick up live Configuration-page edits, but never let a possibly-masked
+        # live password overwrite the real secret from options.json.
+        if "password" not in key:
+            base[key] = val
+    for key, val in updates.items():
+        if key in OVERRIDABLE:
+            base[key] = val
+
+    import requests
+    try:
+        r = requests.post(SUPERVISOR_OPTIONS_URL,
+                          headers={"Authorization": f"Bearer {token}"},
+                          json={"options": base}, timeout=15)
+    except Exception as exc:        # noqa: BLE001
+        raise RuntimeError(f"Could not reach the Supervisor API: {exc}") from exc
+    if r.status_code != 200:
+        raise RuntimeError(
+            f"Supervisor rejected the options write (HTTP {r.status_code}): "
+            f"{r.text[:300]}"
+        )
+    _sup_cache.update(t=0.0, data=None)            # force a refetch on next load()
+    with _lock:                                    # overrides now redundant
+        try:
+            os.remove(RUNTIME_PATH)
+        except FileNotFoundError:
+            pass
+    return load()
+
+
 def mqtt_settings() -> dict | None:
     """MQTT broker details from run.sh (Supervisor service), or None."""
     host = os.environ.get("MQTT_HOST")

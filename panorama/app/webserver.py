@@ -104,9 +104,9 @@ def create_app(capture, cfg_module) -> Flask:
     def get_settings():
         return jsonify(_safe_config(cfg_module.load()))
 
-    @app.post("/api/settings")
-    def set_settings():
-        body = request.get_json(silent=True) or {}
+    def _parse_settings(body):
+        """Coerce a settings body to the allowed, typed subset. Returns
+        (allowed, error_response_or_None)."""
         allowed = {}
         for key in ("columns", "rows", "stitcher", "preset", "undistort",
                     "stitch_scale", "pan_burst", "tilt_burst"):
@@ -120,7 +120,14 @@ def create_app(capture, cfg_module) -> Flask:
                 else:
                     allowed[key] = str(body[key])
             except (TypeError, ValueError):
-                return jsonify({"error": f"bad value for {key}"}), 400
+                return None, (jsonify({"error": f"bad value for {key}"}), 400)
+        return allowed, None
+
+    @app.post("/api/settings")
+    def set_settings():
+        allowed, err = _parse_settings(request.get_json(silent=True) or {})
+        if err:
+            return err
         new_cfg = cfg_module.save_overrides(allowed)
         log.info("Overrides saved: %s", allowed)
         return jsonify({"saved": allowed, "config": _safe_config(new_cfg)})
@@ -130,6 +137,21 @@ def create_app(capture, cfg_module) -> Flask:
         new_cfg = cfg_module.clear_overrides()
         log.info("Overrides cleared; using add-on Options")
         return jsonify({"config": _safe_config(new_cfg)})
+
+    @app.post("/api/settings/persist")
+    def persist_settings():
+        """Write the current UI tuning values into the add-on's own Options so
+        they're permanent (and clear the live overrides)."""
+        allowed, err = _parse_settings(request.get_json(silent=True) or {})
+        if err:
+            return err
+        try:
+            new_cfg = cfg_module.write_options(allowed)
+        except RuntimeError as exc:
+            log.warning("Persist to add-on config failed: %s", exc)
+            return jsonify({"error": str(exc)}), 502
+        log.info("Settings written to add-on Options: %s", allowed)
+        return jsonify({"saved": allowed, "config": _safe_config(new_cfg)})
 
     @app.get("/api/health")
     def health():
