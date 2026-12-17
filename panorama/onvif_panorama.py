@@ -638,7 +638,7 @@ def overlap_map(frames, rows, cols, out_path, target_w=200):
     return out_path
 
 
-def autocrop_border(img, keep=0.5, thresh=6, work_w=600):
+def autocrop_border(img, keep=0.5, thresh=6, work_w=600, min_keep_frac=0.5):
     """Trim the black border a warped/stitched panorama leaves behind.
 
     Removes outer rows/columns that are mostly black, keeping the content (and
@@ -657,12 +657,24 @@ def autocrop_border(img, keep=0.5, thresh=6, work_w=600):
     m = np.asarray(img.convert("L").resize((sw, sh))) > thresh
     if not m.any():
         return img
+    # Content bounding box (rows/cols with ANY content) -- this never cuts into
+    # content and is our safe floor.
+    cr = np.where(m.any(axis=1))[0]
+    cc = np.where(m.any(axis=0))[0]
+    by0, by1, bx0, bx1 = cr[0], cr[-1], cc[0], cc[-1]
+    # Aggressive trim: drop outer rows/cols that are mostly (> 1-keep) black.
     rows = np.where(m.mean(axis=1) >= keep)[0]
     cols = np.where(m.mean(axis=0) >= keep)[0]
-    if len(rows) < 2 or len(cols) < 2:
-        return img
-    box = (int(cols[0] / sc), int(rows[0] / sc),
-           int((cols[-1] + 1) / sc), int((rows[-1] + 1) / sc))
+    # Use the aggressive trim ONLY if it still keeps most of the content envelope
+    # in BOTH dimensions; otherwise a degenerate/curved stitch would get cropped
+    # down to a useless strip, so fall back to the safe bounding box.
+    if (len(rows) >= 2 and len(cols) >= 2
+            and (rows[-1] - rows[0] + 1) >= min_keep_frac * (by1 - by0 + 1)
+            and (cols[-1] - cols[0] + 1) >= min_keep_frac * (bx1 - bx0 + 1)):
+        t, b, l, r = rows[0], rows[-1], cols[0], cols[-1]
+    else:
+        t, b, l, r = by0, by1, bx0, bx1
+    box = (int(l / sc), int(t / sc), int((r + 1) / sc), int((b + 1) / sc))
     if box[2] - box[0] < 10 or box[3] - box[1] < 10:
         return img
     return img.crop(box)

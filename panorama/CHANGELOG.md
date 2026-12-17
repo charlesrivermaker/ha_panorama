@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.16
+
+- Fix the border crop over-cropping a degenerate/odd-shaped stitch down to a
+  narrow sliver (it could cut into real content). The crop now has a safety
+  floor: the aggressive margin trim is used only if it keeps at least half the
+  content envelope in both dimensions; otherwise it falls back to the content
+  bounding box, which never cuts into content. Verified on a real 8x4 panorama
+  (sensible landscape crop) and a degenerate shape (falls back to bbox, no
+  sliver).
+
 ## 1.0.15
 
 - Crop the black border off the panorama again (new `crop_border` option, on by
